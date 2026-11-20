@@ -1,0 +1,61 @@
+# Manual E1 classification of every ground-truth failure (numbers inspected by hand).
+# Classes:
+#   annot_scale          printed number truncated or mis-scaled in the annotation (57 vs 57,000)
+#   annot_tax_unlabelled total = base x ~1.1 but the tax field is empty/0 (tax not annotated)
+#   annot_mislabel       a field holds the wrong quantity (a tax amount under discount, a % as money)
+#   annot_inconsistent   subtotal/tax/total in the annotation disagree with each other by a typo
+#   annot_payment        cash/change fields inconsistent with the total (typo or wrong field)
+#   split_payment        part-paid by cash/card/e-money: payment field < total (C5 cannot hold)
+#   items_vs_payment     payment agrees with total but item prices do not (item annotation error)
+#   items_unexplained    item sum differs from subtotal by an unlabelled amount (likely discount lines)
+#   missing_variant      a real formula variant we did not add (false-accept risk vs 1 receipt)
+train_0005: split_payment
+train_0081: split_payment
+train_0099: items_unexplained
+train_0149: items_unexplained
+train_0153: annot_scale
+train_0175: items_vs_payment
+train_0178: annot_payment
+train_0182: split_payment
+train_0235: items_unexplained
+train_0239: split_payment
+train_0254: annot_mislabel
+train_0278: items_unexplained
+train_0290: annot_mislabel
+train_0297: annot_tax_unlabelled
+train_0327: annot_payment
+train_0331: annot_payment
+train_0361: annot_tax_unlabelled
+train_0363: annot_payment
+train_0364: split_payment
+train_0418: split_payment
+train_0421: annot_scale
+train_0433: annot_payment
+train_0438: annot_payment
+train_0464: annot_payment
+train_0479: items_unexplained
+train_0503: items_unexplained
+train_0584: annot_payment
+train_0586: annot_payment
+train_0592: annot_mislabel
+train_0603: missing_variant
+train_0607: split_payment
+train_0614: annot_tax_unlabelled
+train_0616: annot_payment
+train_0640: annot_inconsistent
+train_0650: items_vs_payment
+train_0668: annot_payment
+train_0685: split_payment
+train_0704: annot_payment
+train_0710: split_payment
+train_0719: annot_inconsistent
+train_0726: split_payment
+train_0734: split_payment
+train_0744: annot_tax_unlabelled
+train_0758: split_payment
+train_0778: annot_tax_unlabelled
+train_0791: annot_scale
+val_0033: split_payment
+val_0034: split_payment
+val_0078: annot_mislabel
+val_0094: annot_tax_unlabelled

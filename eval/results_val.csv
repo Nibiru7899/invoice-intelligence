@@ -1,0 +1,12 @@
+system,metric,value,n
+B0,subtotal_exact_match_when_present,0.7015,67
+B0,discount_exact_match_when_present,0.6667,6
+B0,service_exact_match_when_present,0.5385,13
+B0,tax_exact_match_when_present,0.5745,47
+B0,total_exact_match_when_present,0.7959,98
+B0,receipt_exact_match,0.6000,100
+B0,auto_approval_rate,0.4300,100
+B0,false_accept_rate,0.0233,43
+B0,error_catch_rate,0.9750,40
+align,gt_word_coverage_mean,0.9304,100
+align,receipts_below_85pct_coverage,0.1100,100

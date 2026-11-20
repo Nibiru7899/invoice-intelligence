@@ -1,0 +1,19 @@
+# All tunables live here: no magic numbers in code.
+gate:
+  tol_abs: 1            # minimum absolute tolerance, in rupiah
+  tol_rel: 0.005        # relative tolerance as a fraction of total (initial; calibrate on train GT)
+  rounding_steps: [100] # accepted rounding steps of the final total (variant, logged when used)
+  theta: 0.0            # money-field confidence threshold (calibrated on val in Session 2)
+data:
+  root: data
+  cord_repo: naver-clova-ix/cord-v2
+  sroie_subset: 30
+preprocess:
+  max_side: 1280
+ocr:
+  cache_dir: data/ocr_cache
+  engine: rapidocr
+  variant: resize1280   # chosen by E2 (eval/reports/e2_preprocessing.md)
+alignment:
+  iou_min: 0.3
+  text_sim_min: 0.6
