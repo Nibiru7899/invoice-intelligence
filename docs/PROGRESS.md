@@ -9,14 +9,13 @@ The handoff file between chats. Read it first in every session, and update it at
 | 3 | not started | | |
 
 ## Next step (exact first action for the next chat)
-1. Ask the human the **C5 question** (see "Decisions to take" below) and record the answer in ADR 0006.
-2. Read `AGENTS.md` §6 "Session 2" and CONTEXT §3, §4 (architecture + component table), §5 (items 2, 3, 8, 11), §6.2–6.4, §7 (E3, E4, E6).
-3. Then `make setup-train` (separate env, torch + CUDA; never mixed with the OCR env) and verify the GPU with `nvidia-smi`.
-4. Start the LayoutLMv3 v1 fine-tune on ground-truth words (`valid_line`) in the background; log to `runs/<id>/log.txt`.
+1. C5 stays strict (decided). Read `AGENTS.md` §6 "Session 2" and CONTEXT §3, §4 (architecture + component table), §5 (items 2, 3, 8, 11), §6.2–6.4, §7 (E3, E4, E6).
+2. Then `make setup-train` (separate env, torch + CUDA; never mixed with the OCR env) and verify the GPU with `nvidia-smi`.
+3. Start the LayoutLMv3 v1 fine-tune on ground-truth words (`valid_line`) in the background; log to `runs/<id>/log.txt`.
 
-## Decisions to take (human)
-- **C5 payment check: strict or advisory?** 26 of 900 ground-truth receipts (2.9%) fail C5 while C3/C4 passed: 14 split payments, 12 wrong cash/change annotations. Today any C5 failure routes to review (strict, safe). Advisory would add up to ~3 points of auto-approval and weaken the independent cross-check. Decide before θ is calibrated.
-- **Delete `data/_hf/` (2.2 GB)?** It holds the raw parquet shards; everything in it is already unpacked into `data/cord/`. Kept until the human says delete (AGENTS rule 9).
+## Decisions taken (human)
+- **C5 payment check: keep STRICT** (decided 2026-11-20). 26 of 900 ground-truth receipts (2.9%) fail C5 while C3/C4 passed (14 split payments, 12 wrong cash/change labels); they route to review. Revisit only with Session 2 val evidence (false-accept comfortably < 1%); ADR 0006.
+- **`data/_hf/` deleted** (2.2 GB raw parquet shards, 2026-11-20, with human approval, after checking `data/cord/` held 800/100/100 images and label rows). If `data/cord/` is ever wiped, `make data` re-downloads; HF downloads stalled here, so use the resumable `curl` approach in "What broke".
 
 ## Measured facts (replace CONTEXT "(verify)" items here first)
 - **CORD-v2 splits:** 800 / 100 / 100 (confirmed from parquet row counts). Unpacked images + labels: 2,211 MB; raw shards 2,200 MB (so "about 2.3 GB" in CONTEXT is right in total). 3 images are duplicates across splits (OCR cache has 1,027 files for 1,030 images).
