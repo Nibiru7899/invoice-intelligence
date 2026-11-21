@@ -225,6 +225,6 @@ def run_gate(r: Receipt, cfg: GateConfig) -> GateResult:
     for f in MONEY_FIELDS:
         conf = r.confidences.get(f)
         if conf is not None and getattr(r, f) is not None and conf < cfg.theta:
-            reasons.append(f"LOW_CONFIDENCE({f}={conf:.2f})")
+            reasons.append(f"LOW_CONFIDENCE({f}={conf:.3f})")
     decision = Decision.NEEDS_REVIEW if reasons else Decision.AUTO_APPROVED
     return GateResult(decision=decision, checks=checks, reasons=reasons)

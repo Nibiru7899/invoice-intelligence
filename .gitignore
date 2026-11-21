@@ -5,6 +5,7 @@ data/**
 mlruns/
 models/*
 !models/.gitkeep
+!models/model_card.json
 *.parquet
 *.csv.gz
 *.tsv
@@ -31,3 +32,13 @@ dbt/logs/
 # run logs and extra envs
 runs/
 .venv-train/
+
+# local tools and uploads
+tools/
+uploads/
+web/node_modules/
+web/dist/
+
+# review screenshots contain dataset receipt photos: never commit images
+.impeccable/review/
+.impeccable/mocks/

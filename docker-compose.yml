@@ -1,0 +1,17 @@
+# DynamoDB Local for development: the same API as AWS DynamoDB, one storage implementation.
+# `docker compose up -d dynamodb`  ->  DYNAMODB_ENDPOINT=http://localhost:8001
+# The API and web app run on the host (see Makefile: make api / make web) so the GPU is usable.
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/data"]
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./data/ddb:/data
+    user: root
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s localhost:8000 >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

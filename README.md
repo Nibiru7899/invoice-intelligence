@@ -3,7 +3,7 @@
 > Design source of truth: [CONTEXT.md](CONTEXT.md) · Agent/contributor manual: [AGENTS.md](AGENTS.md)
 
 **Dataset:** CORD-v2 (`naver-clova-ix/cord-v2` on Hugging Face: 800 train / 100 val / 100 test) plus ~30 SROIE receipts for an out-of-domain test of **`total` extraction only** (SROIE has no line-item labels, so the accounting gate can't be scored on it)
-**Stack:** OpenCV · PaddleOCR (latest PP-OCR, **GPU** locally / ONNX CPU in Lambda) · **LayoutLMv3 fine-tune** · Pydantic · DynamoDB (Local in dev) · Streamlit review UI · **AWS S3 + SQS + Lambda (container) + DynamoDB + Textract** · Terraform
+**Stack:** OpenCV · RapidOCR (PP-OCR models on ONNX Runtime; same engine locally and in Lambda, see ADR 0002) · **LayoutLMv3 fine-tune** · Pydantic · DynamoDB (Local in dev) · React + FastAPI review UI (ADR 0010) · **AWS S3 + SQS + Lambda (container) + DynamoDB + Textract** · Terraform
 **AWS:** yes. Document processing is naturally event-driven, and **Textract AnalyzeExpense** is the natural commercial baseline.
 
 ## How it works, in plain English
@@ -32,10 +32,10 @@ LayoutLMv3-base token classification (fine-tuned on CORD)                       
    ▼                                                              PASS → DynamoDB ledger     FAIL → DynamoDB review_queue
 Field assembly → Pydantic Receipt schema                                        (+ DLQ for crashes, CloudWatch alarms)
    ▼                                                                                          
-Locale-aware money normalizer (IDR "8,000" = 8000; "8.000,50" EU style)         Streamlit review UI reads review_queue,
+Locale-aware money normalizer (IDR "8,000" = 8000; "8.000,50" EU style)         React review UI reads the held queue,
    ▼                                                                             shows bounding-box overlay, 1-click fix
 Accounting validator  ── PASS → ledger (DynamoDB)                                  → corrected record → ledger
-                      └─ FAIL/low-conf → review queue (Streamlit)                  → saved as new training example
+                      └─ FAIL/low-conf → review queue (React UI)                  → saved as new training example
 ```
 
 ### Changes from the original plan, and why
@@ -62,8 +62,38 @@ Accounting validator  ── PASS → ledger (DynamoDB)                         
 3. **Error catch rate:** % of wrong extractions the gate blocks. Also report the **false-accept rate** (a wrong extraction that passed anyway), which is the metric that matters for money.
 4. Cost per 1k receipts and p50 latency: local GPU vs Lambda vs Textract
 
-## Results so far (Session 1: no model yet)
-Every number below was produced by a command in this repo (`make audit`, `make eval`, `eval/e2_preprocessing.py`, `eval/token_lengths.py`) and is on the **validation** split unless it says otherwise. The test split has not been touched.
+## Results so far (Sessions 1 and 2)
+Every number below was produced by a command in this repo and is on the **validation** split unless it says otherwise.
+
+### Session 2: the model and the review app (validation split only)
+Produced by `make train`, `make predict`, `make eval` and `make calibrate`. Test has not been touched.
+
+| System | What it is | Entity F1 | Receipts exactly right | Auto-approved | Wrong among auto-approved |
+|---|---|---|---|---|---|
+| B0 | OCR + regex rules (no model) | not scored | 60.0% | 43.0% | 1 of 43 (2.3%) |
+| M1 | LayoutLMv3 on the dataset's own words (not deployable) | 0.9525 | 94.0% | 43.0% | 0 of 43 |
+| M2 | M1's model on real OCR words | 0.7380 | 86.0% | 35.0% | 0 of 35 |
+| **M3** | **model trained on OCR words, on OCR words** | **0.7690** | **85.0%** | **9.0%** | **0 of 9 (95% CI 0.0% to 29.9%)** |
+
+Per-field F1 for M3: total 0.947, subtotal 0.962, item price 0.954, tax 0.867, quantity 0.743, item name 0.492 (F1 per field).
+
+What this says, in plain words:
+- **Reading the dataset's own words, the model is good (F1 0.95).** Reading real OCR output it drops a lot (0.77). That gap is the cost of imperfect OCR, and it is the number that matters for the product.
+- **The loss is almost all in names and quantities, not money.** Item names need an exact text match and OCR spells and splits words differently; the money fields (total, subtotal, item price) score 0.95 to 0.96.
+- **Training on OCR words helps** (M3 0.769 vs M2 0.738), as the plan predicted.
+- **The gate does its job but the safe setting is strict.** With θ = 0.995 the system files 9% of receipts on its own, none wrong, and sends all 15 wrong ones to a person. One wrong receipt in the auto-approved group would already break the 1% limit, so with only 100 validation receipts the rule picks a very high threshold (details and the one ambiguous receipt in `docs/decisions/0007-threshold-selection.md`).
+
+![Auto-approval versus wrong filings on the validation split](eval/reports/e6_tradeoff.png)
+
+**Metric definitions.** *Entity F1*: of all (field, value) pairs in the labels and the prediction, the harmonic mean of how many predicted pairs are right and how many true pairs were found. *TED accuracy*: one minus the edit distance between the predicted and true receipt trees, scaled by the size of the true tree (1.0 is identical). *Item grouping accuracy*: the share of true items whose name, quantity and price all match a predicted item. *Receipts exactly right*: every money field (subtotal, discount, service, tax, total) equals the label. *Auto-approved*: the share the gate files with no person. *Wrong among auto-approved* (false-accept rate): of those filed automatically, how many had a wrong money field, with a 95% Wilson interval because N is small. θ is the confidence a figure needs before the gate may trust it.
+
+**M1 versus the paper.** M1 is the paper-comparable setting. The paper's number is deliberately not quoted here until its primary source is checked (Session 3); the checking is tracked in `docs/PROGRESS.md`.
+
+### The review app
+`make run` starts DynamoDB Local; `make api` and `make web` start the server and the React UI. Held receipts show the photo with the model's reading boxed, beside an adding-machine tape where the failed figure is struck and the reason is written in plain words ("The items add up to Rp 52,000, but the total says Rp 25,000"). Fix a figure, the gate re-checks live, and **Approve and stamp** (Ctrl+Enter) presses a rubber stamp onto the receipt, files it in the ledger, and saves your correction as a new labelled example. Everything is keyboard-driven (`?` lists the keys). The visual system is documented in `DESIGN.md`.
+
+### Session 1 results
+Session 1 numbers came from `make audit`, `make eval`, `eval/e2_preprocessing.py` and `eval/token_lengths.py`. The test split has not been touched.
 
 | What | Result | Plain-English meaning |
 |---|---|---|
@@ -86,7 +116,7 @@ Every number below was produced by a command in this repo (`make audit`, `make e
 
 ## Sessions (each one is a single chat; full plan in AGENTS.md §6)
 1. **Deterministic core:** data, money parser, accounting gate checked on ground truth, OCR cache, regex baseline.
-2. **Model & review app:** LayoutLMv3 fine-tune, confidence thresholds, DynamoDB Local, Streamlit review app (UI/UX skills).
+2. **Model & review app:** LayoutLMv3 fine-tune, confidence thresholds, DynamoDB Local, React + FastAPI review app (ADR 0010), done.
 3. **Cloud & verdict:** ONNX int8, S3 → SQS → Lambda, Textract comparison, final test metrics, docs (AWS torn down the same day).
 
 **Cost:** ≤ $2 total (₹0 if you skip Textract and AWS).

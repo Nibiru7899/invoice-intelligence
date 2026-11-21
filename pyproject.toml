@@ -12,25 +12,42 @@ dependencies = [
     "pillow>=10.3",
     "datasets>=2.19",
     "tokenizers>=0.19",
+    "zss>=1.2",
 ]
 
 [dependency-groups]
 # CPU OCR (never installed alongside torch/CUDA: see CONTEXT 5.6)
 ocr = ["rapidocr-onnxruntime>=1.3", "opencv-python-headless>=4.9"]
 # Separate env only. Installed via `make setup-train`.
-train = ["torch", "transformers>=4.41", "seqeval>=1.2"]
-ui = ["streamlit>=1.35", "boto3>=1.34"]
+train = ["torch>=2.4", "transformers>=4.41", "seqeval>=1.2"]
+ui = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "boto3>=1.34"]
 dev = [
     "pytest>=8.2",
     "hypothesis>=6.100",
     "ruff>=0.5",
     "mypy>=1.10",
     "types-PyYAML",
+    "boto3>=1.34",
+    "moto[dynamodb,server]>=5.0",
+    "fastapi>=0.110",
+    "httpx>=0.27",
+    "uvicorn>=0.29",
+    "python-multipart>=0.0.9",
+    "matplotlib>=3.8",
     "pre-commit>=3.7",
 ]
 
 [tool.uv]
 default-groups = ["dev"]
+
+# CUDA build of torch for the separate training env (`make setup-train` -> .venv-train).
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]
@@ -54,6 +71,15 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["src.validation.*", "src.storage.*"]
 strict = true
+
+# torch/transformers live only in the train env, so these are not type-checked in the dev env
+[[tool.mypy.overrides]]
+module = [
+    "src.extraction.kie_model",
+    "src.extraction.train",
+    "src.extraction.predict_cli",
+]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

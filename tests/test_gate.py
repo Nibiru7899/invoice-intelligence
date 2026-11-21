@@ -128,4 +128,4 @@ def test_low_confidence_routes_to_review() -> None:
     cfg = GateConfig(theta=0.9, tol_rel=Decimal("0.005"))
     r = Receipt(doc_id="a", items=[item(10_000)], total=10_000, confidences={"total": 0.5})
     g = run_gate(r, cfg)
-    assert g.decision == Decision.NEEDS_REVIEW and "LOW_CONFIDENCE(total=0.50)" in g.reasons
+    assert g.decision == Decision.NEEDS_REVIEW and "LOW_CONFIDENCE(total=0.500)" in g.reasons

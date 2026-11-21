@@ -1,9 +1,9 @@
 # All tunables live here: no magic numbers in code.
 gate:
   tol_abs: 1            # minimum absolute tolerance, in rupiah
-  tol_rel: 0.005        # relative tolerance as a fraction of total (initial; calibrate on train GT)
+  tol_rel: 0            # FROZEN Session 2: chosen on val by eval/calibrate.py (CONTEXT 6.3)
   rounding_steps: [100] # accepted rounding steps of the final total (variant, logged when used)
-  theta: 0.0            # money-field confidence threshold (calibrated on val in Session 2)
+  theta: 0.995          # FROZEN Session 2: chosen on val by eval/calibrate.py (CONTEXT 6.3)
 data:
   root: data
   cord_repo: naver-clova-ix/cord-v2

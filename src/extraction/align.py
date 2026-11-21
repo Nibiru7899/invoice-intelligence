@@ -96,6 +96,25 @@ def ocr_words(res: OcrResult) -> list[Word]:
     return words
 
 
+def reading_order(words: list[Word]) -> list[Word]:
+    """Top-to-bottom rows (clustered by y-centre), left-to-right inside a row."""
+    if not words:
+        return []
+    heights = sorted(w.box[3] - w.box[1] for w in words)
+    med_h = heights[len(heights) // 2] or 1.0
+    rows: list[list[Word]] = []
+    row_y: list[float] = []
+    for w in sorted(words, key=lambda x: (x.box[1] + x.box[3]) / 2):
+        cy = (w.box[1] + w.box[3]) / 2
+        if rows and abs(cy - row_y[-1]) < 0.6 * med_h:
+            rows[-1].append(w)
+            row_y[-1] = sum((x.box[1] + x.box[3]) / 2 for x in rows[-1]) / len(rows[-1])
+        else:
+            rows.append([w])
+            row_y.append(cy)
+    return [w for r in rows for w in sorted(r, key=lambda x: x.box[0])]
+
+
 @dataclass(frozen=True)
 class Alignment:
     words: list[Word]  # OCR words with transferred labels

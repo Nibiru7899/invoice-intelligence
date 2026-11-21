@@ -74,7 +74,7 @@ Benchmark a self-hosted OCR + LayoutLMv3 pipeline against regex rules, AWS Textr
 | `make export` | ONNX + int8 + parity test | fails if Δ F1 > 0.5 |
 | `make eval` | val metrics for all systems → `eval/results_val.csv` | never touches test |
 | `make eval-final` | **test** metrics, records git SHA | human runs it, once per model family |
-| `make run` | docker compose: DynamoDB Local, worker, Streamlit | |
+| `make run` | docker compose: DynamoDB Local; then `make api` + `make web` (React UI, ADR 0010) | |
 | `make test` | ruff, mypy, pytest (fixtures only) | must pass before any commit |
 | `make aws-up` / `make deploy` / `make aws-down` | Terraform apply / push image + update Lambda / destroy | **human approval required** |
 | `make textract` | Textract baseline on test, cached | **human approval required** (costs money) |
@@ -86,7 +86,7 @@ Benchmark a self-hosted OCR + LayoutLMv3 pipeline against regex rules, AWS Textr
 | `src/ocr/` | OCR adapters (PaddleOCR local, RapidOCR ONNX) behind one `OcrEngine` protocol | label logic |
 | `src/extraction/` | alignment, LayoutLMv3 inference, BIO → entities → row grouping → `Receipt` | money parsing |
 | `src/validation/` | money normalizer, accounting gate (C1–C5), routing | ML imports (must stay pure Python) |
-| `src/review_ui/` | Streamlit app | business rules (call `validation`) |
+| `src/api/` + `web/` | FastAPI backend + React review UI (ADR 0010; replaces the Streamlit plan) | business rules (call `validation`) |
 | `src/storage/` (to create) | `LedgerRepository` over DynamoDB (DynamoDB Local in dev, AWS in cloud: one implementation) | anything else |
 | `models/` | exported ONNX + `model_card.json` (gitignored except the card) | checkpoints > 100 MB in git |
 | `eval/` | metric code, reports, `results*.csv`, `textract_cache/` | ad-hoc notebooks touching test |
@@ -148,7 +148,7 @@ Benchmark a self-hosted OCR + LayoutLMv3 pipeline against regex rules, AWS Textr
 - [ ] θ and tolerance calibrated **on val** (max auto-approve subject to false-accept ≤ 1%), plus the trade-off curve.
 - [ ] `process(image) -> (Receipt, GateResult)`: one pure function, used everywhere.
 - [ ] Storage: **DynamoDB Local** in docker compose, the same API as the cloud, so there is one code path (no Postgres).
-- [ ] **Review app (Streamlit).** Follow the §0 UI rules: `impeccable` first, `dataviz`, `ux-copy`, accessibility review.
+- [ ] **Review app (React + FastAPI, ADR 0010; was Streamlit).** Follow the §0 UI rules: `impeccable` first, `dataviz`, `ux-copy`, accessibility review.
   - Screens:
     - Inbox: queue with status chips and reasons.
     - Receipt view: image with box overlay next to extracted fields; the failed check is highlighted in plain words ("Items add up to 52,000 but the total says 25,000").

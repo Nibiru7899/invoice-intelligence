@@ -1,0 +1,17 @@
+{
+  "model_version": "kie-layoutlmv3-v2-ocr-fp32",
+  "base_model": "microsoft/layoutlmv3-base",
+  "base_license": "CC-BY-NC-SA-4.0 (fine for a portfolio, not for commercial use; LiLT is the MIT fallback)",
+  "task": "word-level BIO token classification over 29 CORD categories (59 labels)",
+  "trained_on": "CORD-v2 train split, 800 receipts; v2 = OCR words (RapidOCR, 1280px) with labels transferred by box overlap + text similarity",
+  "validation": {
+    "split": "CORD-v2 validation, 100 receipts",
+    "entity_f1_cord_convention": 0.769,
+    "ted_accuracy": 0.7856,
+    "best_epoch_val_word_seqeval_f1": 0.9198
+  },
+  "training": {"epochs": 20, "lr": 5e-05, "batch": "4 x 4 accumulation", "precision": "fp16 autocast", "seed": 42, "peak_vram_mb": 4532},
+  "gate": {"theta": 0.995, "tol_rel": 0, "chosen_on": "validation", "see": "docs/decisions/0007-threshold-selection.md"},
+  "weights": "runs/v2-ocr/best (not committed)",
+  "test_split_touched": false
+}

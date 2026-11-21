@@ -4,18 +4,48 @@ The handoff file between chats. Read it first in every session, and update it at
 
 | Session | Status | Date | Notes |
 |---|---|---|---|
-| 1 | done, pending `make test` + commit approval | 2026-11-20 | All Core items done. Optional items not started. |
-| 2 | not started | | |
+| 1 | done, committed | 2026-11-20 | All Core items done. Optional items not started. |
+| 2 | done, pending commit approval | 2026-11-21 | All Core items done and exit checks run on real model output (see below). Optional (LiLT, VLM) not started. |
 | 3 | not started | | |
 
-## Next step (exact first action for the next chat)
-1. C5 stays strict (decided). Read `AGENTS.md` §6 "Session 2" and CONTEXT §3, §4 (architecture + component table), §5 (items 2, 3, 8, 11), §6.2–6.4, §7 (E3, E4, E6).
-2. Then `make setup-train` (separate env, torch + CUDA; never mixed with the OCR env) and verify the GPU with `nvidia-smi`.
-3. Start the LayoutLMv3 v1 fine-tune on ground-truth words (`valid_line`) in the background; log to `runs/<id>/log.txt`.
+## Session 2 results (validation split; test untouched)
+**Models.** `.venv-train` = torch 2.11.0+cu128, transformers 5.23.0 (CUDA verified on the RTX 4060). v1 (GT words) and v2 (aligned OCR words) each trained 20 epochs, batch 4 x 4 accumulation, fp16, seed 42, about 21 min each, peak VRAM 4.6 GB. Best epoch by val word-level seqeval F1: v1 0.9585, v2 0.9198. Weights in `runs/*/best` (not committed); `models/model_card.json` records them.
+
+| System | Entity F1 | TED acc | Item grouping | Receipts exactly right | Auto-approved (theta .995) | Wrong among auto |
+|---|---|---|---|---|---|---|
+| B0 regex | n/a | n/a | n/a | 60.0% | 43.0% | 1 of 43 |
+| M1 v1 on GT words | 0.9525 | 0.9317 | 0.8643 | 94.0% | 43.0% | 0 of 43 |
+| M2 v1 on OCR words | 0.7380 | 0.7569 | 0.2624 | 86.0% | 35.0% | 0 of 35 |
+| M3 v2 on OCR words | 0.7690 | 0.7856 | 0.2760 | 85.0% | 9.0% | 0 of 9 (CI 0.0 to 29.9%) |
+
+Source: `eval/results_val.csv` (`make eval`), per-field in `eval/reports/per_field_val.md`.
+- **E3 (M1 near the paper):** M1 0.9525 on val. CONTEXT's paper figure (about 96.6) is still marked verify and was not checked against the primary source, so the 1.4-point gap is only indicative; this is val, not test. Not quoted in the README (AGENTS 4).
+- **E4 (M3 > M2):** met, 0.769 vs 0.738. Alignment was not the bottleneck (val coverage 93.0%).
+- **Where the OCR error budget goes:** money fields are fine (M3 F1: total 0.947, subtotal 0.962, item price 0.954, tax 0.867), item names (0.492, exact text) and quantities (0.743) are not.
+- **Assembly ceiling (GT tags through `assemble`, val):** entity F1 0.9815, TED 0.9636, item grouping 0.8914. Grouping loses to wrapped names and skewed photos (columns at different heights); `eval/oracle_assembly.py`.
+- **E6 calibration:** rule picks theta 0.995, tol_rel 0 (frozen in `configs/default.yaml`): 9 of 100 auto-approved, 0 wrong, all 15 wrong receipts held. Curve: `eval/theta_curve.csv`, `eval/reports/e6_tradeoff.png`, ADR 0007. At every theta 0.5 to 0.99 exactly one wrong receipt stays among the auto-approved: `val_0029` (ground truth has a subtotal and no total; the model labelled the same, correct amount as the total).
+- **512 tokens:** no val receipt was truncated by any model (`truncated_receipts` 0).
+- **Of the 36 held receipts in the seeded app, 28 are held only for low confidence and 8 for a failed check.**
+- **Uploads (real model, GPU):** first new photo took about 3.9 s end to end; the same photo again was a no-op; a corrupt file was refused with a plain 422.
+
+**Exit checks.** (1) M1 within about 1.5 F1 of the paper: indicative only, see E3. M3 > M2: yes. (2) Real DynamoDB Local in Docker, 40 val receipts seeded from M3: 4 auto-approved, 36 held. `val_0002` was fixed in the UI (item removed, subtotal and tax entered), approved with Ctrl+Enter, and appears in the ledger as APPROVED/corrected; counts 4 / 36 / 0 -> 4 / 35 / 1; one correction saved. (3) Accessibility review run; contrast failures (field underline 1.51:1, placeholder 3.76:1, rail hint 4.10:1) and keyboard/semantics issues fixed; `impeccable detect` reports nothing.
+
+**UI.** React + TypeScript + `motion` over a FastAPI backend (ADR 0010, human decision). `PRODUCT.md`, `DESIGN.md` and `.impeccable/` hold the product and design records. An independent finish reviewer gave a "fix" verdict twice; all its material items were then fixed but the last batch was verified by my own screenshots, not a third review. Loading and error states exist in the source; a clean error-state screenshot was not captured.
+
+## Decisions for the human
+- **val_0029 and the false-accept definition (ADR 0007).** Under the strict definition one receipt keeps the val false-accept above 1% at every theta below 0.995, which is why only 9% are auto-approved. Treating receipts whose ground truth has no total as an amount-level check would give theta 0.95: 68 auto-approved, 0 wrong among the other 67. Not applied, because it changes a metric after results exist. Decide before `make eval-final`.
+- C5 stays strict (decided 2026-11-20); revisit only if you want more auto-approval.
+
+## Next step (exact first action for the next chat: Session 3)
+1. Read `AGENTS.md` §6 "Session 3" and CONTEXT §4 (online diagram), §5 (items 5, 7, 9, 12), §6, §7 (E5, E7), §8, §10, §11.
+2. Check the paper figure (CONTEXT "verify" items) against the primary source, and the SROIE license, before any README quote.
+3. `make export`: ONNX + int8 of `runs/v2-ocr/best`, with the parity test (delta F1 <= 0.5 on val, else ship fp32). The API's `Pipeline` already runs the fp32 model, which is the parity baseline.
+4. Lambda image (onnxruntime + RapidOCR + opencv-python-headless only; no torch/paddle/transformers). Ask the human before any `terraform apply`, before Textract, and before `make eval-final`.
 
 ## Decisions taken (human)
-- **C5 payment check: keep STRICT** (decided 2026-11-20). 26 of 900 ground-truth receipts (2.9%) fail C5 while C3/C4 passed (14 split payments, 12 wrong cash/change labels); they route to review. Revisit only with Session 2 val evidence (false-accept comfortably < 1%); ADR 0006.
-- **`data/_hf/` deleted** (2.2 GB raw parquet shards, 2026-11-20, with human approval, after checking `data/cord/` held 800/100/100 images and label rows). If `data/cord/` is ever wiped, `make data` re-downloads; HF downloads stalled here, so use the resumable `curl` approach in "What broke".
+- **C5 payment check: keep STRICT** (decided 2026-11-20). 26 of 900 ground-truth receipts (2.9%) fail C5 while C3/C4 passed (14 split payments, 12 wrong cash/change labels); they route to review. ADR 0006.
+- **`data/_hf/` deleted** (2.2 GB raw parquet shards, 2026-11-20, with human approval). If `data/cord/` is ever wiped, `make data` re-downloads; HF downloads stalled here, so use resumable `curl`.
+- **React instead of Streamlit** (2026-11-20, ADR 0010).
 
 ## Measured facts (replace CONTEXT "(verify)" items here first)
 - **CORD-v2 splits:** 800 / 100 / 100 (confirmed from parquet row counts). Unpacked images + labels: 2,211 MB; raw shards 2,200 MB (so "about 2.3 GB" in CONTEXT is right in total). 3 images are duplicates across splits (OCR cache has 1,027 files for 1,030 images).
@@ -37,9 +67,9 @@ The handoff file between chats. Read it first in every session, and update it at
 ## Explain it in 5 sentences (update each session)
 1. A receipt photo is read by OCR, and a rule-based accounting check decides whether the numbers add up before anything is filed.
 2. The check is plain arithmetic (items + tax + service − discount = total), so it cannot invent numbers, and a receipt it cannot verify goes to a person.
-3. Tested on the human labels themselves, the check clears 94.4% of 900 receipts, which tells us the formulas fit this dataset and the rest are mostly labelling mistakes or split payments.
-4. A deliberately dumb baseline (find "TOTAL", take the number next to it) gets 79.6% of totals right and, behind the check, auto-files 43% of receipts with one wrong filing in 43.
-5. The next session trains a layout model (LayoutLMv3) to beat that baseline while keeping the same safety check.
+3. A layout model (LayoutLMv3) now reads the receipt: on the dataset's own words it scores F1 0.95, but on real OCR output 0.77, because item names and quantities are hard while the money fields stay around 0.95.
+4. At the confidence threshold chosen on validation the system files 9% of receipts by itself, none wrong, and sends every wrong one to a person; only 100 receipts were available, so that figure is uncertain (95% interval 0 to 30%).
+5. A React review app shows each held receipt with the reason in plain words, lets a person fix it and press the stamp, and saves the fix as new training data; Session 3 packages this for AWS and measures it once on the test split.
 
 ## What broke / decisions taken
 - `uv`/`make` were installed but missing from the Bash tool's PATH; PowerShell with the refreshed PATH works. Use PowerShell for `make`.
@@ -51,6 +81,15 @@ The handoff file between chats. Read it first in every session, and update it at
 - `.env.example` had a stale `POSTGRES_URL`; removed (storage is DynamoDB Local).
 - `rapidocr-onnxruntime` pulls non-headless `opencv-python`; the Lambda image must use `opencv-python-headless` only (Session 3).
 - Not done (optional, per AGENTS): none of the Session 1 Optional items exist; `pre-commit install` not run (needs a first commit).
+
+### Session 2 additions
+- torch (2.6 GiB) took about 45 min at ~1 MB/s; the user's `cuda_env` (Python 3.10, torch 2.5.1+cu121, CUDA works) could not be reused because the project is pinned to Python 3.12.
+- The Hugging Face client stalled again for LayoutLMv3 weights; fetched with `curl -L -C -` into `models/layoutlmv3-base/`.
+- v2 training was killed once when a chat session ended (epoch 2); restarted from scratch.
+- Docker Desktop's engine did not start at first and the DynamoDB Local jar fails on this Windows JDK 21; real DynamoDB Local ran only once Docker was started by hand. A moto server was used briefly for UI work; no reported number came from it.
+- Bugs found by looking: ground-truth key words (`is_key`, "Total:", "PB1:") were tagged as values (oracle F1 0.920 -> 0.969 once fixed); entities sorted by y-centre glued items together (grouping 0.76 -> 0.89 by sorting rows then x); tree edit distance was order-sensitive (TED 0.64 -> 0.96 by sorting keys, as Donut does); the low-confidence explanation read "wasn't sure (99% sure)" and low-confidence figures were drawn struck-through like failed maths (both fixed).
+- A browser tab kept stale CSS from Vite's dev server after edits; verify UI changes against the production build (`make web-build`, served by the API on :8000).
+- Not done: Optional items (LiLT, VLM challenger); `make export` and everything cloud is Session 3.
 
 ## Money spent
 - AWS: $0.00 · Other: $0.00
