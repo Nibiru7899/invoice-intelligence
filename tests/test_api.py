@@ -119,3 +119,47 @@ def test_upload_is_idempotent_and_rejects_corrupt_files(tmp_path: Path) -> None:
         assert sum(repo.counts().values()) == 1
         bad = c.post("/api/upload", files={"file": ("b.jpg", b"not an image")})
         assert bad.status_code == 422 and "readable image" in bad.json()["detail"]
+
+
+def test_upload_with_claim_runs_c6(tmp_path: Path) -> None:
+    with mock_aws():
+        repo = LedgerRepository(resource=boto3.resource("dynamodb", region_name="ap-south-1"))
+        repo.ensure_tables()
+        app = create_app(repo, CFG, [tmp_path], processor=FakeProcessor(), upload_dir=tmp_path)
+        c = TestClient(app)
+        for colour, claim, want in (
+            ("white", "10,000", "AUTO_APPROVED"),
+            ("black", "15000", "NEEDS_REVIEW"),
+        ):
+            img = tmp_path / f"{colour}.png"
+            Image.new("RGB", (40, 40), colour).save(img)
+            out = c.post(
+                "/api/upload", files={"file": (img.name, img.read_bytes())}, data={"claimed": claim}
+            ).json()
+            assert out["status"] == want
+        held = c.get("/api/receipts", params={"status": "NEEDS_REVIEW"}).json()
+        assert held[0]["claimed"] == 15000 and held[0]["claim_gap"] == 5000
+        assert held[0]["explanations"][0]["code"] == "C6"
+        bad = c.post("/api/upload", files={"file": ("w.png", b"x")}, data={"claimed": "12.5k"})
+        assert bad.status_code == 422
+
+
+def test_ledger_csv_export_with_claim_metadata(tmp_path: Path) -> None:
+    with mock_aws():
+        repo = LedgerRepository(resource=boto3.resource("dynamodb", region_name="ap-south-1"))
+        repo.ensure_tables()
+        app = create_app(repo, CFG, [tmp_path], processor=FakeProcessor(), upload_dir=tmp_path)
+        c = TestClient(app)
+        img = tmp_path / "ok.png"
+        Image.new("RGB", (40, 40), "white").save(img)
+        out = c.post(
+            "/api/upload",
+            files={"file": (img.name, img.read_bytes())},
+            data={"claimed": "10000", "submitter": "=HYPERLINK(evil)", "purpose": " team  lunch "},
+        ).json()
+        assert out["status"] == "AUTO_APPROVED"
+        res = c.get("/api/ledger.csv")
+        assert res.status_code == 200 and res.headers["content-type"].startswith("text/csv")
+        header, row = res.text.strip().splitlines()
+        assert header.startswith("receipt_id,approved_at,approved_by,submitter")
+        assert "'=HYPERLINK(evil)" in row and "team lunch" in row and ",10000," in row

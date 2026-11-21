@@ -19,7 +19,7 @@ def test_mismatch_is_plain_words_with_numbers() -> None:
 
 
 def test_every_check_code_has_copy() -> None:
-    for c in ("C1", "C2", "C3", "C4", "C5"):
+    for c in ("C1", "C2", "C3", "C4", "C5", "C6"):
         e = explain(f"{c}_MISMATCH(expected=10,got=20)")
         assert e.code == c and "Rp 10" in e.headline and "Rp 20" in e.headline and e.hint
 

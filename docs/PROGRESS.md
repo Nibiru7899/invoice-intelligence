@@ -6,6 +6,7 @@ The handoff file between chats. Read it first in every session, and update it at
 |---|---|---|---|
 | 1 | done, committed | 2026-11-20 | All Core items done. Optional items not started. |
 | 2 | done, pending commit approval | 2026-11-21 | All Core items done and exit checks run on real model output (see below). Optional (LiLT, VLM) not started. |
+| 2b | reframe done, pending commit approval | 2026-11-21 | Expense-claim checker (ADR 0011): `Receipt.claimed`, gate check C6, upload `claimed` field, claim gap in the UI, E10 simulated-claims report. |
 | 3 | not started | | |
 
 ## Session 2 results (validation split; test untouched)
@@ -64,7 +65,13 @@ Source: `eval/results_val.csv` (`make eval`), per-field in `eval/reports/per_fie
 - **B0 regex baseline (val, N=100):** total exact 79.6% (n=98), subtotal 70.2% (n=67), tax 57.5% (n=47), service 53.8% (n=13), discount 66.7% (n=6); whole receipt exact 60.0%; auto-approval 43.0%; false-accept 2.3% (1/43, `val_0077`: tax missed but items sum to total); error-catch 97.5% (39/40). See `eval/results_val.csv`.
 - **SROIE:** 30 receipts from `jsdnrs/ICDAR2019-SROIE` test split (its card says CC-BY-4.0; **verify** before the README license table). Totals have cents (`193.00`), so money parsing uses `minor_digits=2` there. Not yet scored.
 
+## Reframe: expense-claim checker (ADR 0011)
+- C6 compares the claimed amount with the receipt total (N/A without a claim, so earlier results are unchanged; theta/tol not re-tuned).
+- E10 (`.venv/Scripts/python -m eval.claims_sim`, SIMULATED claims, val, seed 42): totals right 90/98 (91.8%); model read no total on 7/98; honest claims cleared with no person 9/98; honest claims flagged by C6 1/98; bad claims held 98/98, auto-approved 0/98 (95% CI 0.0% to 3.8%).
+- `make test`: 106 passed (ruff, mypy, pytest).
+
 ## Explain it in 5 sentences (update each session)
+0. The use case is now expense claims: a person uploads a receipt and the amount they claim, and the system checks the receipt adds up and that the claim matches its total (simulated on val: every padded or mistyped claim was held).
 1. A receipt photo is read by OCR, and a rule-based accounting check decides whether the numbers add up before anything is filed.
 2. The check is plain arithmetic (items + tax + service − discount = total), so it cannot invent numbers, and a receipt it cannot verify goes to a person.
 3. A layout model (LayoutLMv3) now reads the receipt: on the dataset's own words it scores F1 0.95, but on real OCR output 0.77, because item names and quantities are hard while the money fields stay around 0.95.

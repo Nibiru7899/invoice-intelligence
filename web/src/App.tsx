@@ -2,7 +2,7 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { plural } from "./format";
-import { Inbox } from "./components/Inbox";
+import { EMPTY_CLAIM, hasClaim, Inbox, type ClaimDraft } from "./components/Inbox";
 import { Ledger } from "./components/Ledger";
 import { Rail, type View } from "./components/Rail";
 import { Shortcuts, Toasts, type ToastItem } from "./components/Overlays";
@@ -21,6 +21,11 @@ function readHash(): Route {
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Try again.");
 
+const gapSize = (r: Summary) => (r.claim_gap ? Math.abs(r.claim_gap) : 0);
+
+/** Held claims that are furthest off come first; everything else keeps the server's order. */
+const byClaimGap = (rows: Summary[]) => [...rows].sort((a, b) => gapSize(b) - gapSize(a));
+
 export default function App() {
   const [route, setRoute] = useState<Route>(readHash);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -30,6 +35,8 @@ export default function App() {
   const [sel, setSel] = useState({ inbox: 0, ledger: 0 });
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
+  /** Claim details for the next upload; all blank when it isn't a claim. */
+  const [claim, setClaim] = useState<ClaimDraft>(EMPTY_CLAIM);
   const approveRef = useRef<(() => void) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
@@ -44,7 +51,7 @@ export default function App() {
     try {
       const [s, h, l] = await Promise.all([api.stats(), api.held(), api.ledger()]);
       setStats(s);
-      setHeld(h);
+      setHeld(byClaimGap(h));
       setLedger(l);
       setError(null);
     } catch (e) {
@@ -105,15 +112,18 @@ export default function App() {
       if (!files || files.length === 0) return;
       let added = 0;
       let dup = 0;
+      // A claim belongs to one receipt; the picker allows only one file while claim details are typed.
+      const c = files.length === 1 && hasClaim(claim) ? claim : null;
       for (const f of Array.from(files)) {
         try {
-          const r = await api.upload(f);
+          const r = await api.upload(f, c?.claimed, c ?? undefined);
           if (r.duplicate) dup += 1;
           else added += 1;
         } catch (e) {
           notify(`${f.name}: ${msg(e)}`);
         }
       }
+      if (added && c) setClaim(EMPTY_CLAIM);
       if (added || dup)
         notify(
           [added && `${plural(added, "receipt")} added`, dup && `${plural(dup, "duplicate")} skipped`]
@@ -122,7 +132,7 @@ export default function App() {
         );
       await refresh();
     },
-    [notify, refresh],
+    [claim, notify, refresh],
   );
 
   const askUpload = useCallback(() => {
@@ -229,6 +239,8 @@ export default function App() {
               onOpen={open}
               onRetry={refresh}
               onUpload={askUpload}
+              claim={claim}
+              onClaim={setClaim}
             />
           ) : (
             <Ledger
@@ -272,7 +284,7 @@ export default function App() {
         ref={fileInput}
         type="file"
         accept="image/*"
-        multiple
+        multiple={!hasClaim(claim)}
         hidden
         onChange={(e) => {
           void upload(e.target.files);

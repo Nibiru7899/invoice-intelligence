@@ -3,7 +3,8 @@ import { useState } from "react";
 import { plural, relTime, rp } from "../format";
 import type { Summary } from "../types";
 import { Count } from "./Count";
-import { ErrorState, Thumb } from "./Inbox";
+import { ErrorState, Thumb, rowSub } from "./Inbox";
+import { ledgerCsvUrl } from "../api";
 import { StampTag } from "./StampTag";
 import { Term } from "./Term";
 
@@ -46,6 +47,10 @@ export function Ledger({ rows, error, selected, onSelect, onOpen, onRetry, demo 
             or you fixed and approved them.
           </p>
         </div>
+        <div className="head-actions ledger-actions">
+        <a className="btn" href={ledgerCsvUrl} download="ledger.csv">
+          Download CSV
+        </a>
         <div className="segmented" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
@@ -60,6 +65,7 @@ export function Ledger({ rows, error, selected, onSelect, onOpen, onRetry, demo 
               {f.label}
             </button>
           ))}
+        </div>
         </div>
       </header>
 
@@ -109,7 +115,7 @@ export function Ledger({ rows, error, selected, onSelect, onOpen, onRetry, demo 
                     <Thumb id={r.doc_id} />
                     <div>
                       <div className="strong">{r.first_item ?? "No item names read"}</div>
-                      <div className="sub">{r.item_count === 0 ? "No items" : plural(r.item_count, "item")}</div>
+                      <div className="sub">{rowSub(r)}</div>
                     </div>
                   </div>
                 </td>

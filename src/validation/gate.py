@@ -1,4 +1,4 @@
-"""Accounting gate C1-C5 + routing (CONTEXT 4.2). Pure Python: no ML imports (AGENTS 4).
+"""Accounting gate C1-C6 + routing (CONTEXT 4.2). Pure Python: no ML imports (AGENTS 4).
 
 Checks consistency, not truth. Never auto-approves what it could not verify.
 """
@@ -200,6 +200,15 @@ def check_c5(r: Receipt, cfg: GateConfig) -> CheckResult:
     return CheckResult(name="C5", status=CheckStatus.FAIL, expected=cands[0][1], got=r.total)
 
 
+def check_c6(r: Receipt, cfg: GateConfig) -> CheckResult:
+    """Claimed amount vs receipt total (expense claims). N/A when no claim was made."""
+    if r.claimed is None or r.total is None:
+        return CheckResult(name="C6", status=CheckStatus.NA)
+    if abs(r.claimed - r.total) <= tolerance(r.total, cfg):
+        return CheckResult(name="C6", status=CheckStatus.PASS, expected=r.total, got=r.claimed)
+    return CheckResult(name="C6", status=CheckStatus.FAIL, expected=r.total, got=r.claimed)
+
+
 MONEY_FIELDS = ("subtotal", "discount", "service", "othersvc", "tax", "total")
 
 
@@ -212,6 +221,7 @@ def run_gate(r: Receipt, cfg: GateConfig) -> GateResult:
         check_c3(r, cfg),
         check_c4(r, cfg),
         check_c5(r, cfg),
+        check_c6(r, cfg),
     ]
     reasons: list[str] = []
     for c in checks:

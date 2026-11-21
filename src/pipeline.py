@@ -29,6 +29,17 @@ class Processed:
     model_version: str
 
 
+def with_claim(receipt: Receipt, previous: GateResult, gate_cfg: GateConfig) -> GateResult:
+    """Re-run the gate once a claimed amount is attached, keeping pipeline-only holds."""
+    gate = run_gate(receipt, gate_cfg)
+    extra = [r for r in previous.reasons if r == "TRUNCATED"]
+    if not extra:
+        return gate
+    return GateResult(
+        decision=Decision.NEEDS_REVIEW, checks=gate.checks, reasons=[*gate.reasons, *extra]
+    )
+
+
 def finalize(
     doc_id: str, prediction: dict[str, Any], gate_cfg: GateConfig, model_version: str = ""
 ) -> Processed:

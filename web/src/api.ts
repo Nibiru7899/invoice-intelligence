@@ -38,9 +38,20 @@ export const api = {
     call<CheckResponse>(`/api/receipts/${encodeURIComponent(id)}/check`, json(r)),
   approve: (id: string, r: Receipt) =>
     call<Detail>(`/api/receipts/${encodeURIComponent(id)}/approve`, json(r)),
-  upload: (file: File) => {
+  /** `claimed` is whole rupiah (an integer). Each optional field is sent only when set. */
+  upload: (
+    file: File,
+    claimed?: number | null,
+    who?: { submitter?: string | null; purpose?: string | null },
+  ) => {
     const form = new FormData();
     form.append("file", file);
+    if (claimed !== null && claimed !== undefined && Number.isSafeInteger(claimed))
+      form.append("claimed", String(claimed));
+    const submitter = who?.submitter?.trim();
+    if (submitter) form.append("submitter", submitter);
+    const purpose = who?.purpose?.trim();
+    if (purpose) form.append("purpose", purpose);
     return call<{ doc_id: string; duplicate: boolean; status: string }>("/api/upload", {
       method: "POST",
       body: form,
@@ -48,5 +59,8 @@ export const api = {
   },
 };
 
-export const imageUrl = (id: string, width = 0) =>
+/** Every posted receipt as a CSV file. */
+export const ledgerCsvUrl = "/api/ledger.csv";
+
+export const imageUrl =(id: string, width = 0) =>
   `/api/receipts/${encodeURIComponent(id)}/image${width ? `?w=${width}` : ""}`;

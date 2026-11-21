@@ -30,6 +30,10 @@ class Receipt(BaseModel):
     change: int | None = None
     card: int | None = None
     emoney: int | None = None
+    # Expense-claim metadata typed by the submitter, not read from the photo (ADR 0011). PII.
+    claimed: int | None = None  # amount claimed, integer rupiah
+    submitter: str | None = None  # name or employee ID
+    purpose: str | None = None  # what it was for
     # per-field confidence in [0, 1], filled by the model; empty for ground truth.
     confidences: dict[str, float] = Field(default_factory=dict)
 
@@ -46,7 +50,7 @@ class CheckStatus(StrEnum):
 
 
 class CheckResult(BaseModel):
-    name: str  # C1..C5
+    name: str  # C1..C6
     status: CheckStatus
     variant: str | None = None  # which formula variant passed (CONTEXT 5.4)
     expected: int | None = None

@@ -6,6 +6,7 @@ Run:  uvicorn src.api.main:app --port 8000
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import io
 from dataclasses import asdict
@@ -13,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from PIL import Image
@@ -21,7 +22,7 @@ from pydantic import BaseModel
 
 from src.extraction.assemble import entity_boxes
 from src.extraction.schema import GateResult, Receipt
-from src.pipeline import Processed
+from src.pipeline import Processed, with_claim
 from src.storage.ledger import (
     ALL_STATUSES,
     APPROVED,
@@ -62,6 +63,14 @@ def _summary(s: StoredReceipt, theta: float | None = None) -> dict[str, Any]:
         "created_at": s.created_at,
         "updated_at": s.updated_at,
         "total": s.receipt.total,
+        "claimed": s.receipt.claimed,
+        "submitter": s.receipt.submitter,
+        "purpose": s.receipt.purpose,
+        "claim_gap": (
+            s.receipt.claimed - s.receipt.total
+            if s.receipt.claimed is not None and s.receipt.total is not None
+            else None
+        ),
         "first_item": first,
         "item_count": len(s.receipt.items),
         "corrected": s.corrected,
@@ -81,6 +90,37 @@ def _detail(s: StoredReceipt, theta: float | None = None) -> dict[str, Any]:
         "entities": entities,
         "model_version": s.model_version,
     }
+
+
+CSV_COLUMNS = (
+    "receipt_id",
+    "approved_at",
+    "approved_by",
+    "submitter",
+    "purpose",
+    "receipt_total_idr",
+    "tax_idr",
+    "service_idr",
+    "claimed_idr",
+    "claim_minus_receipt_idr",
+    "corrected_by_person",
+)
+MAX_TEXT = 120
+FORMULA_START = ("=", "+", "-", "@", chr(9), chr(13))
+
+
+def _clean_text(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = " ".join(v.split())[:MAX_TEXT]
+    return v or None
+
+
+def _csv_safe(v: str | None) -> str:
+    """Stop spreadsheet formula injection: a cell starting with = + - @ is shown as text."""
+    if not v:
+        return ""
+    return "'" + v if v[0] in FORMULA_START else v
 
 
 def create_app(
@@ -148,6 +188,40 @@ def create_app(
         rows = sorted(repo.ledger(), key=lambda r: r.updated_at, reverse=True)
         return [_summary(r, gate_cfg.theta) for r in rows if r.status in LEDGER_STATUSES]
 
+    @app.get("/api/ledger.csv")
+    def ledger_csv() -> Response:
+        """Approved claims as CSV, for accounting software or a reimbursement sheet.
+        Money is whole rupiah (integers)."""
+        rows = sorted(repo.ledger(), key=lambda r: r.updated_at)
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(CSV_COLUMNS)
+        for r in rows:
+            if r.status not in LEDGER_STATUSES:
+                continue
+            rc = r.receipt
+            gap = rc.claimed - rc.total if rc.claimed is not None and rc.total is not None else None
+            w.writerow(
+                [
+                    r.doc_id,
+                    r.updated_at,
+                    "auto" if r.status == AUTO_APPROVED else "person",
+                    _csv_safe(rc.submitter),
+                    _csv_safe(rc.purpose),
+                    rc.total,
+                    rc.tax,
+                    rc.service,
+                    rc.claimed,
+                    gap,
+                    "yes" if r.corrected else "no",
+                ]
+            )
+        return Response(
+            buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="approved-claims.csv"'},
+        )
+
     @app.get("/api/receipts/{doc_id}")
     def get_receipt(doc_id: str) -> dict[str, Any]:
         return _detail(_stored(doc_id), gate_cfg.theta)
@@ -193,7 +267,18 @@ def create_app(
         return _detail(_stored(doc_id), gate_cfg.theta)
 
     @app.post("/api/upload")
-    async def upload(file: UploadFile = File(...)) -> dict[str, Any]:  # noqa: B008
+    async def upload(
+        file: UploadFile = File(...),  # noqa: B008
+        claimed: str | None = Form(None),  # noqa: B008
+        submitter: str | None = Form(None),  # noqa: B008
+        purpose: str | None = Form(None),  # noqa: B008
+    ) -> dict[str, Any]:
+        claim: int | None = None
+        if claimed is not None and claimed.strip():
+            digits = claimed.replace(",", "").replace(".", "").replace(" ", "").strip()
+            if not digits.isdigit():
+                raise HTTPException(422, "The claimed amount should be a whole number of rupiah.")
+            claim = int(digits)
         if processor is None or upload_dir is None:
             raise HTTPException(
                 503, "Uploads need the reading model, which isn't loaded in this server."
@@ -213,10 +298,17 @@ def create_app(
         if existing is not None:  # same photo again: no-op
             return {"doc_id": sha, "duplicate": True, "status": existing.status}
         out = processor.run(path, doc_id=sha)
-        repo.put_new(
-            sha, out.receipt, out.gate, str(path), out.model_version, prediction=out.prediction
-        )
-        return {"doc_id": sha, "duplicate": False, "status": out.gate.decision.value}
+        receipt, gate = out.receipt, out.gate
+        meta = {
+            "submitter": _clean_text(submitter),
+            "purpose": _clean_text(purpose),
+        }
+        receipt = receipt.model_copy(update=meta)
+        if claim is not None:
+            receipt = receipt.model_copy(update={"claimed": claim})
+            gate = with_claim(receipt, gate, gate_cfg)
+        repo.put_new(sha, receipt, gate, str(path), out.model_version, prediction=out.prediction)
+        return {"doc_id": sha, "duplicate": False, "status": gate.decision.value}
 
     if static_dir and static_dir.is_dir():
         from fastapi.staticfiles import StaticFiles

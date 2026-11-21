@@ -192,7 +192,11 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
               Receipt {id.slice(0, 8)}, {detail.status === "NEEDS_REVIEW" ? "held for review" : "in the ledger"}
             </h1>
             <StatusLabel status={detail.status} corrected={detail.corrected} />
-            <span className="sub">Receipt {id.slice(0, 8)} · added {relTime(detail.created_at)}</span>
+            <span className="sub">
+              Receipt {id.slice(0, 8)} · added {relTime(detail.created_at)}
+              {detail.submitter && ` · claimed by ${detail.submitter}`}
+              {detail.purpose && ` · for ${detail.purpose}`}
+            </span>
           </div>
         </header>
 
@@ -214,9 +218,13 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
               {explanations[0].difference !== null && explanations[0].difference !== 0 && (
                 <p className="why-diff">
                   Off by <strong>{rp(Math.abs(explanations[0].difference))}</strong>
-                  {explanations[0].difference < 0
-                    ? " (printed figure is too low)"
-                    : " (printed figure is too high)"}
+                  {explanations[0].code === "C6"
+                    ? explanations[0].difference < 0
+                      ? " (the claim is less than the receipt)"
+                      : " (the claim is more than the receipt)"
+                    : explanations[0].difference < 0
+                      ? " (printed figure is too low)"
+                      : " (printed figure is too high)"}
                 </p>
               )}
               <p className="why-hint">{explanations[0].hint}</p>
@@ -260,6 +268,7 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
               gate={gate}
               explanations={explanations}
               readOnly={readOnly}
+              showClaimed={detail.receipt.claimed != null || draft.claimed != null}
               onChange={setDraft}
               onHover={setHover}
             />

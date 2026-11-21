@@ -35,6 +35,8 @@ export interface Receipt {
   change: number | null;
   card: number | null;
   emoney: number | null;
+  /** What the employee says they paid, in whole rupiah; null when this isn't an expense claim. */
+  claimed?: number | null;
   confidences: Record<string, number>;
 }
 
@@ -49,7 +51,7 @@ export interface Explanation {
 }
 
 export interface CheckResult {
-  name: "C1" | "C2" | "C3" | "C4" | "C5";
+  name: "C1" | "C2" | "C3" | "C4" | "C5" | "C6";
   status: "pass" | "fail" | "na";
   variant: string | null;
   expected: number | null;
@@ -68,6 +70,14 @@ export interface Summary {
   created_at: string;
   updated_at: string;
   total: number | null;
+  /** Amount claimed, whole rupiah; null when this isn't an expense claim. */
+  claimed: number | null;
+  /** claimed - total, whole rupiah; null when either is missing. */
+  claim_gap: number | null;
+  /** Who is claiming (name or employee ID), if this is an expense claim. */
+  submitter: string | null;
+  /** What the expense was for, if given. */
+  purpose: string | null;
   first_item: string | null;
   item_count: number;
   corrected: boolean;

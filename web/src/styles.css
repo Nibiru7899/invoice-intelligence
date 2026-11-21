@@ -1474,3 +1474,126 @@ kbd {
 .row-unsure .row-label {
   font-style: normal;
 }
+
+
+/* ---------- expense claim ---------- */
+
+/* Inbox intake bar: optional claim details beside the upload button. Flat, like a table row. */
+.claim-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 188px auto;
+  column-gap: 12px;
+  row-gap: 6px;
+  align-items: end;
+  margin: -12px 0 22px;
+  padding: 12px 16px 12px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+}
+.claim-title {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.claim-optional {
+  font-weight: 450;
+  color: var(--ink-faint);
+}
+.claim-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.claim-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+.claim-box {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  background: var(--paper);
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.claim-box:hover {
+  border-color: var(--ink-faint);
+  background: #fff;
+}
+.claim-box:focus-within {
+  background: var(--stamp-wash);
+  border-color: var(--stamp);
+  box-shadow: 0 0 0 1px var(--stamp) inset;
+}
+.claim-box .rp {
+  padding-left: 12px;
+}
+.claim-box input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  background: transparent;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  outline: none;
+}
+.claim-box input::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+.claim-box-money input {
+  padding-left: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.claim-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+/* Inbox row: a claim that doesn't match the receipt (C6 failed). */
+.claim-gap {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--flag);
+}
+
+.ledger-actions {
+  align-items: center;
+}
+.ledger-actions a.btn {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+@media (max-width: 1060px) {
+  .claim-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .claim-submit {
+    align-self: end;
+  }
+}
+@media (max-width: 860px) {
+  .claim-form {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: -8px;
+  }
+  .ledger-actions {
+    flex-wrap: wrap;
+  }
+}

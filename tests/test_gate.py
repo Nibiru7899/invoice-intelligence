@@ -129,3 +129,33 @@ def test_low_confidence_routes_to_review() -> None:
     r = Receipt(doc_id="a", items=[item(10_000)], total=10_000, confidences={"total": 0.5})
     g = run_gate(r, cfg)
     assert g.decision == Decision.NEEDS_REVIEW and "LOW_CONFIDENCE(total=0.500)" in g.reasons
+
+
+# --- C6: claimed amount vs receipt total (expense claims) -------------------------------------
+
+
+def _claim_receipt(claimed: int | None) -> Receipt:
+    return Receipt(
+        doc_id="c6",
+        items=[LineItem(nm="tea", cnt=1, price=20000), LineItem(nm="rice", cnt=1, price=32000)],
+        total=52000,
+        claimed=claimed,
+    )
+
+
+def test_c6_na_without_claim() -> None:
+    from src.validation.gate import check_c6
+
+    assert check_c6(_claim_receipt(None), GateConfig()).status == CheckStatus.NA
+
+
+def test_c6_pass_when_claim_matches_total() -> None:
+    g = run_gate(_claim_receipt(52000), GateConfig())
+    assert g.decision == Decision.AUTO_APPROVED
+    assert [c.status for c in g.checks if c.name == "C6"] == [CheckStatus.PASS]
+
+
+def test_c6_padded_claim_is_held_with_numbers() -> None:
+    g = run_gate(_claim_receipt(57000), GateConfig())
+    assert g.decision == Decision.NEEDS_REVIEW
+    assert "C6_MISMATCH(expected=52000,got=57000)" in g.reasons

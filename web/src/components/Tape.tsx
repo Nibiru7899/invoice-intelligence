@@ -17,9 +17,13 @@ interface Props {
   gate: Gate;
   explanations: Explanation[];
   readOnly: boolean;
+  /** Show the "Claimed" row (this receipt is, or was, an expense claim). */
+  showClaimed: boolean;
   onChange: (next: Receipt) => void;
   onHover: (h: Hover | null) => void;
 }
+
+type TapeField = MoneyField | "claimed";
 
 /** A drawn tick: the auditor's "agreed" mark, drawn on when a figure checks out. */
 function Tick() {
@@ -103,7 +107,7 @@ function MoneyInput({
   );
 }
 
-export function Tape({ draft, gate, explanations, readOnly, onChange, onHover }: Props) {
+export function Tape({ draft, gate, explanations, readOnly, showClaimed, onChange, onHover }: Props) {
   const reduce = useReducedMotion();
   const uid = useId();
   const failedGroups = new Set(explanations.filter((e) => !isSoft(e.code)).flatMap((e) => e.fields));
@@ -147,11 +151,11 @@ export function Tape({ draft, gate, explanations, readOnly, onChange, onHover }:
     { field: "emoney", label: "E-money" },
   ];
 
-  const renderRow = (field: MoneyField, label: string) => {
+  const renderRow = (field: TapeField, label: string) => {
     const group = GROUP_OF[field];
     const state = stateOf(group);
     const sug = suggestionFor(explanations, group);
-    const value = draft[field] as number | null;
+    const value = draft[field] ?? null;
     const showSug = !readOnly && state === "bad" && sug && sug.field === field && sug.value !== value;
     return (
       <li
@@ -293,6 +297,13 @@ export function Tape({ draft, gate, explanations, readOnly, onChange, onHover }:
           <ul className="rows">
             {payRows.filter((r) => draft[r.field] !== null).map((r) => renderRow(r.field, r.label))}
           </ul>
+        </section>
+      )}
+
+      {(showClaimed || failedGroups.has("claimed")) && (
+        <section aria-labelledby={`${uid}-claim`}>
+          <h2 id={`${uid}-claim`} className="tape-head tape-head-quiet">Expense claim</h2>
+          <ul className="rows">{renderRow("claimed", "Claimed")}</ul>
         </section>
       )}
       <p className="tape-serial" aria-hidden="true">

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_MISMATCH = re.compile(r"^(C[1-5])_MISMATCH\(expected=(-?\d+),got=(-?\d+)\)$")
+_MISMATCH = re.compile(r"^(C[1-6])_MISMATCH\(expected=(-?\d+),got=(-?\d+)\)$")
 _LOW_CONF = re.compile(r"^LOW_CONFIDENCE\((\w+)=([0-9.]+)\)$")
 
 FIELD_LABEL = {
@@ -70,6 +70,11 @@ _MISMATCH_COPY: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "Check the total and the cash, change or card amount against the photo. "
         "A part-paid receipt will always show this.",
         ("total", "payment"),
+    ),
+    "C6": (
+        "The receipt total is {e}, but the claim says {g}.",
+        "Ask the submitter about the difference, or correct the claimed amount.",
+        ("total", "claimed"),
     ),
 }
 

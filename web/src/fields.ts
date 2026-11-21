@@ -25,6 +25,7 @@ export const CHECK_FIELDS: Record<string, string[]> = {
   C3: ["subtotal", "discount", "service", "tax", "total"],
   C4: ["items", "discount", "service", "tax", "total"],
   C5: ["total", "payment"],
+  C6: ["total", "claimed"],
 };
 
 /** Money field on the receipt -> the group used by explanations and the overlay. */
@@ -39,6 +40,7 @@ export const GROUP_OF: Record<string, string> = {
   change: "payment",
   card: "payment",
   emoney: "payment",
+  claimed: "claimed",
 };
 
 export const entityField = (e: Entity): string | null => CAT_FIELD[e.cat] ?? null;

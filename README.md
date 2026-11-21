@@ -6,19 +6,24 @@
 **Stack:** OpenCV · RapidOCR (PP-OCR models on ONNX Runtime; same engine locally and in Lambda, see ADR 0002) · **LayoutLMv3 fine-tune** · Pydantic · DynamoDB (Local in dev) · React + FastAPI review UI (ADR 0010) · **AWS S3 + SQS + Lambda (container) + DynamoDB + Textract** · Terraform
 **AWS:** yes. Document processing is naturally event-driven, and **Textract AnalyzeExpense** is the natural commercial baseline.
 
+## The problem it solves
+**Checking expense claims.** An employee photographs a receipt and types the amount they are claiming. Today a finance person reads every receipt by eye. This system reads the receipt total, checks that the receipt's own arithmetic adds up, and checks that **the claimed amount matches the receipt**. Claims that match and verify are cleared; everything else goes to a person with the numbers pre-filled and the problem in plain words ("The receipt total is Rp 52,000, but the claim says Rp 57,000"), largest gaps first. Item names aren't needed, which suits the model: it reads totals well and item names poorly. See ADR 0011.
+
+**Simulated results on val (E10, `eval/reports/e10_claims_sim.md`; no real claim data exists, so claims are simulated):** totals right 90 of 98 (91.8%); bad claims (padded or mistyped) held for a person 98 of 98, none auto-approved; honest claims wrongly flagged 1 of 98. *Totals right*: the total the model read equals the real total. *Bad claims held*: a padded or mistyped claim was sent to a person instead of being cleared.
+
 ## How it works, in plain English
-You photograph a receipt. The system reads it, fills in a digital record, and **only files it automatically if the maths checks out**.
+You photograph a receipt (and, for an expense claim, type the amount you are claiming). The system reads it, fills in a digital record, and **only files it automatically if the maths checks out**.
 1. **Clean up the photo:** straighten it and crop away the background.
 2. **Read the text (OCR):** find every word and its position on the receipt.
 3. **Understand the layout:** a model (LayoutLMv3) labels each word: item name, quantity, price, tax, total.
-4. **Check the maths:** do the items add up to the subtotal? Does subtotal + tax + service − discount equal the total? This check is plain arithmetic, not AI, so it can't "hallucinate".
+4. **Check the maths:** do the items add up to the subtotal? Does subtotal + tax + service − discount equal the total? Does the claimed amount equal the receipt total? This check is plain arithmetic, not AI, so it can't "hallucinate".
 5. **Decide:** if every check passes and the model is confident, the receipt goes straight to the ledger. Otherwise a person sees it with the problem highlighted in plain words, fixes it in one click, and that fix becomes new training data.
 6. **Compare:** the same receipts are also sent to Amazon Textract (a paid service) to compare accuracy and cost per 1,000 receipts.
 
 *Glossary:* **OCR**: turning pixels into text. **False-accept rate**: how often a wrong receipt was filed automatically (the number that matters most). **Auto-approval rate**: % of receipts needing no human. **Serverless (Lambda)**: code that runs only when a receipt arrives, costing nothing when idle.
 
 ## Problem framing
-"I built a cost-controlled IDP pipeline and benchmarked it against AWS Textract. OCR plus a fine-tuned LayoutLMv3 extracts the fields. Then a **deterministic accounting gate** (`sum(items) + tax + service − discount == total`) decides between auto-approval and human review. Money is never trusted to a probabilistic model alone."
+"I built a cost-controlled IDP pipeline and benchmarked it against AWS Textract. OCR plus a fine-tuned LayoutLMv3 extracts the fields. Then a **deterministic accounting gate** (`sum(items) + tax + service − discount == total`) decides between auto-approval and human review. Money is never trusted to a probabilistic model alone." Applied to expense claims, it adds an independent check: the amount the person claims must match the receipt (ADR 0011).
 
 ## Architecture (revised)
 ```

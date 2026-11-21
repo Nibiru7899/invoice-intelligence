@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
+import { useId } from "react";
 import { imageUrl } from "../api";
-import { plural, relTime, rp } from "../format";
+import { num, parseTyped, plural, relTime, rp } from "../format";
 import type { Stats, Summary } from "../types";
 import { ReturnKey } from "./Icons";
 import { StampTag } from "./StampTag";
@@ -15,7 +16,92 @@ export interface ListProps {
   onOpen: (id: string) => void;
   onRetry: () => void;
   onUpload: () => void;
+  /** Claim details that travel with the next upload. */
+  claim: ClaimDraft;
+  onClaim: (next: ClaimDraft) => void;
 }
+
+/** What the person typed about the next upload. `claimed` is whole rupiah. */
+export interface ClaimDraft {
+  claimed: number | null;
+  submitter: string;
+  purpose: string;
+}
+
+export const EMPTY_CLAIM: ClaimDraft = { claimed: null, submitter: "", purpose: "" };
+
+export const hasClaim = (c: ClaimDraft) =>
+  c.claimed !== null || c.submitter.trim() !== "" || c.purpose.trim() !== "";
+
+/** The optional claim details and the upload button, in one bar under the header. */
+function ClaimForm({ value, onChange, onSubmit }: { value: ClaimDraft; onChange: (v: ClaimDraft) => void; onSubmit: () => void }) {
+  const id = useId();
+  const help = `${id}-help`;
+  return (
+    <form
+      className="claim-form"
+      aria-labelledby={`${id}-title`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h2 id={`${id}-title`} className="claim-title">
+        Expense claim details <span className="claim-optional">(optional)</span>
+      </h2>
+      <div className="claim-field">
+        <label className="claim-label" htmlFor={`${id}-who`}>Who is claiming?</label>
+        <div className="claim-box">
+          <input
+            id={`${id}-who`}
+            autoComplete="off"
+            aria-describedby={help}
+            placeholder="Name or employee ID"
+            value={value.submitter}
+            onChange={(e) => onChange({ ...value, submitter: e.target.value })}
+          />
+        </div>
+      </div>
+      <div className="claim-field">
+        <label className="claim-label" htmlFor={`${id}-why`}>What was it for?</label>
+        <div className="claim-box">
+          <input
+            id={`${id}-why`}
+            autoComplete="off"
+            aria-describedby={help}
+            placeholder="For example, client lunch"
+            value={value.purpose}
+            onChange={(e) => onChange({ ...value, purpose: e.target.value })}
+          />
+        </div>
+      </div>
+      <div className="claim-field">
+        <label className="claim-label" htmlFor={`${id}-amt`}>Amount claimed (Rp)</label>
+        <div className="claim-box claim-box-money">
+          <span className="rp" aria-hidden="true">Rp</span>
+          <input
+            id={`${id}-amt`}
+            inputMode="numeric"
+            autoComplete="off"
+            aria-describedby={help}
+            value={num(value.claimed)}
+            onChange={(e) => onChange({ ...value, claimed: parseTyped(e.target.value) })}
+          />
+        </div>
+      </div>
+      <button type="submit" className="btn claim-submit">
+        {hasClaim(value) ? "Add receipt" : "Add receipts"}
+      </button>
+      <p className="claim-help" id={help}>
+        Leave blank if this isn't an expense claim. A claim goes with one receipt photo.
+      </p>
+    </form>
+  );
+}
+
+/** "3 items · claimed by Budi" */
+export const rowSub = (r: Summary) =>
+  `${r.item_count === 0 ? "No items" : plural(r.item_count, "item")}${r.submitter ? ` · claimed by ${r.submitter}` : ""}`;
 
 export function Thumb({ id, layout = true }: { id: string; layout?: boolean }) {
   const reduce = useReducedMotion();
@@ -53,7 +139,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
   );
 }
 
-export function Inbox({ rows, error, stats, selected, onSelect, onOpen, onRetry, onUpload }: ListProps) {
+export function Inbox({ rows, error, stats, selected, onSelect, onOpen, onRetry, onUpload, claim, onClaim }: ListProps) {
   const reduce = useReducedMotion();
   const held = rows?.length ?? stats?.held ?? 0;
   const first = rows?.[0];
@@ -93,12 +179,13 @@ export function Inbox({ rows, error, stats, selected, onSelect, onOpen, onRetry,
           )}
         </div>
         <div className="head-actions">
-          <button className="btn" onClick={onUpload}>Add receipts</button>
           <button className="btn btn-primary" disabled={!first} onClick={() => first && onOpen(first.doc_id)}>
             Open next held receipt <kbd aria-label="Enter"><ReturnKey /></kbd>
           </button>
         </div>
       </header>
+
+      <ClaimForm value={claim} onChange={onClaim} onSubmit={onUpload} />
 
       {error ? (
         <ErrorState message={error} onRetry={onRetry} />
@@ -148,11 +235,16 @@ export function Inbox({ rows, error, stats, selected, onSelect, onOpen, onRetry,
                       <Thumb id={r.doc_id} />
                       <div>
                         <div className="strong">{r.first_item ?? "No item names read"}</div>
-                        <div className="sub">{r.item_count === 0 ? "No items" : plural(r.item_count, "item")}</div>
+                        <div className="sub">{rowSub(r)}</div>
                       </div>
                     </div>
                   </td>
-                  <td className="num fig-cell">{rp(r.total)}</td>
+                  <td className="num fig-cell">
+                    {rp(r.total)}
+                    {r.claim_gap !== null && r.claim_gap !== 0 && (
+                      <div className="claim-gap">Claim off by {rp(Math.abs(r.claim_gap))}</div>
+                    )}
+                  </td>
                   <td className="why-cell">
                     {why ? (
                       <>
