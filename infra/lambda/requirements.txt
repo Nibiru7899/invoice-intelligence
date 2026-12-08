@@ -1,0 +1,18 @@
+# Lambda image runtime deps. CPU only: NO torch, paddle or transformers (AGENTS 4).
+# Pinned to the versions this repo's envs run (.venv / .venv-train), so the image matches.
+onnxruntime==1.32.0
+tokenizers==0.23.3
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+numpy==2.5.5
+pydantic==2.14.4
+boto3==1.44.7
+structlog==26.1.0
+pyyaml==6.0.3
+# rapidocr-onnxruntime itself is installed with --no-deps (see Dockerfile): it requires the
+# GUI build `opencv-python`, which needs libGL (absent on the Lambda base image). These are its
+# remaining dependencies.
+pyclipper==1.4.0
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.1

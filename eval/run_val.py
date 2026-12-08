@@ -39,7 +39,12 @@ PRED_FILES = {
     "M1": "runs/v1-gt/pred_val_gt.jsonl",
     "M2": "runs/v1-gt/pred_val_ocr.jsonl",
     "M3": "runs/v2-ocr/pred_val_ocr.jsonl",
+    # written by `make export` (eval/onnx_parity.py): ONNX fp32 and dynamic int8 on CPU
+    "M3-onnx": "runs/onnx/pred_val_ocr_onnx_fp32.jsonl",
+    "M3q": "runs/onnx/pred_val_ocr_onnx_int8.jsonl",
 }
+# latency / size rows for M3-onnx and M3q, measured by eval/onnx_parity.py
+EXTRA_ROWS = Path("runs/onnx/parity_rows.csv")
 Row = tuple[str, str, float, int]
 
 
@@ -147,6 +152,12 @@ def main() -> None:
             rows += model_rows(system, p, cfg, gate)
         else:
             print(f"[skip] {system}: {path} not found")
+    if EXTRA_ROWS.exists():
+        with EXTRA_ROWS.open(encoding="utf-8", newline="") as f:
+            rows += [
+                (r["system"], r["metric"], float(r["value"]), int(r["n"]))
+                for r in csv.DictReader(f)
+            ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)

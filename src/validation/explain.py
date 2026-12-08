@@ -73,8 +73,8 @@ _MISMATCH_COPY: dict[str, tuple[str, str, tuple[str, ...]]] = {
     ),
     "C6": (
         "The receipt total is {e}, but the claim says {g}.",
-        "Ask the submitter about the difference, or correct the claimed amount.",
-        ("total", "claimed"),
+        "Ask the submitter about the difference, or pay the receipt total instead.",
+        ("claimed",),
     ),
 }
 
@@ -106,6 +106,21 @@ def explain(reason: str, theta: float | None = None) -> Explanation:
             "This receipt was too long to read in one go, so the bottom may be missing.",
             "Check the total and everything near the bottom of the receipt.",
             ("total",),
+        )
+    if reason == "UNREADABLE":
+        return Explanation(
+            "UNREADABLE",
+            "This file couldn't be opened as a photo, so nothing was read from it.",
+            "Ask the submitter for a clear JPG or PNG photo of the receipt.",
+            ("total",),
+        )
+    if reason == "CLAIM_UNREADABLE":
+        return Explanation(
+            "CLAIM_UNREADABLE",
+            "The claimed amount wasn't a whole number, "
+            "so it couldn't be compared with the receipt.",
+            "Type the claimed amount in rupiah, digits only.",
+            ("claimed",),
         )
     lc = _LOW_CONF.match(reason)
     if lc:

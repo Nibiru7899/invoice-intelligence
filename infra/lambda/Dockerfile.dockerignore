@@ -1,0 +1,12 @@
+# BuildKit reads this (named after the Dockerfile) instead of a root .dockerignore.
+# Send only what the image COPYs; never datasets, envs, weights checkpoints or secrets.
+*
+!infra/lambda/requirements.txt
+!infra/lambda/handler.py
+!src/**
+!configs/**
+!models/onnx/**
+!models/model_card.json
+**/__pycache__
+**/*.pyc
+.env

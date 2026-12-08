@@ -25,7 +25,7 @@ export const CHECK_FIELDS: Record<string, string[]> = {
   C3: ["subtotal", "discount", "service", "tax", "total"],
   C4: ["items", "discount", "service", "tax", "total"],
   C5: ["total", "payment"],
-  C6: ["total", "claimed"],
+  C6: ["claimed"], // the receipt total is the reference; only the claim is at fault
 };
 
 /** Money field on the receipt -> the group used by explanations and the overlay. */
@@ -52,11 +52,12 @@ export const entityHasValue = (e: Entity, value: number | null | undefined): boo
   value !== null && value !== undefined && digits(e.text) === String(value);
 
 export interface Suggestion {
-  field: "subtotal" | "total";
+  field: "subtotal" | "total" | "claimed";
   value: number;
 }
 
-/** The figure a derived check points to, if this group has one (C2 -> subtotal, C3/C4 -> total). */
+/** The figure a derived check points to, if this group has one
+ * (C2 -> subtotal, C3/C4 -> total, C6 -> claimed = the receipt total). */
 export function suggestionFor(
   explanations: { code: string; expected: number | null }[],
   group: string,
@@ -66,6 +67,7 @@ export function suggestionFor(
     if (e.code === "C2" && group === "subtotal") return { field: "subtotal", value: e.expected };
     if ((e.code === "C3" || e.code === "C4") && group === "total")
       return { field: "total", value: e.expected };
+    if (e.code === "C6" && group === "claimed") return { field: "claimed", value: e.expected };
   }
   return null;
 }
@@ -73,11 +75,11 @@ export function suggestionFor(
 /** The single suggestion the U key applies: the first one, in tape order. */
 export function firstSuggestion(
   explanations: { code: string; expected: number | null }[],
-  current: { subtotal: number | null; total: number | null },
+  current: { subtotal: number | null; total: number | null; claimed?: number | null },
 ): Suggestion | null {
-  for (const group of ["subtotal", "total"] as const) {
+  for (const group of ["subtotal", "total", "claimed"] as const) {
     const s = suggestionFor(explanations, group);
-    if (s && s.value !== current[group]) return s;
+    if (s && s.value !== (current[group] ?? null)) return s;
   }
   return null;
 }

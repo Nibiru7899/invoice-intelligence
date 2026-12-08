@@ -10,8 +10,59 @@
     "ted_accuracy": 0.7856,
     "best_epoch_val_word_seqeval_f1": 0.9198
   },
-  "training": {"epochs": 20, "lr": 5e-05, "batch": "4 x 4 accumulation", "precision": "fp16 autocast", "seed": 42, "peak_vram_mb": 4532},
-  "gate": {"theta": 0.995, "tol_rel": 0, "chosen_on": "validation", "see": "docs/decisions/0007-threshold-selection.md"},
+  "training": {
+    "epochs": 20,
+    "lr": 5e-05,
+    "batch": "4 x 4 accumulation",
+    "precision": "fp16 autocast",
+    "seed": 42,
+    "peak_vram_mb": 4532
+  },
+  "gate": {
+    "theta": 0.995,
+    "tol_rel": 0,
+    "chosen_on": "validation",
+    "see": "docs/decisions/0007-threshold-selection.md"
+  },
   "weights": "runs/v2-ocr/best (not committed)",
-  "test_split_touched": false
+  "test_split_touched": false,
+  "onnx": {
+    "shipped_variant": "fp32",
+    "model_version": "kie-layoutlmv3-v2-ocr-fp32",
+    "files": {
+      "fp32": "kie-layoutlmv3-v2-ocr-fp32.onnx",
+      "int8": "kie-layoutlmv3-v2-ocr-int8.onnx"
+    },
+    "dir": "models/onnx (not committed)",
+    "opset": 17,
+    "quantization": "onnxruntime quantize_dynamic, QInt8 weights, MatMul/Gemm only",
+    "parity_split": "CORD-v2 validation, 100 receipts, OCR words",
+    "entity_f1_pts": {
+      "torch_fp32": 76.9,
+      "onnx_fp32": 76.9,
+      "onnx_int8": 76.92
+    },
+    "f1_drop_vs_torch_fp32_pts": {
+      "onnx_fp32": 0.0,
+      "onnx_int8": -0.02
+    },
+    "rule": "ship int8 if F1 drop <= 0.5 pt vs torch fp32 and its val auto-approval at theta is >= ONNX fp32's, else fp32",
+    "kie_cpu_latency_ms_p50": {
+      "torch_fp32": 197.3,
+      "onnx_fp32": 157.4,
+      "onnx_int8": 96.3
+    },
+    "threads": 4,
+    "file_mib": {
+      "torch_fp32": 480.5,
+      "onnx_fp32": 480.8,
+      "onnx_int8": 236.2
+    },
+    "auto_approval_rate_at_theta": {
+      "torch_fp32": 0.1,
+      "onnx_fp32": 0.1,
+      "onnx_int8": 0.0
+    },
+    "see": "eval/reports/e5_onnx_parity.md"
+  }
 }

@@ -192,7 +192,11 @@ export function Tape({ draft, gate, explanations, readOnly, showClaimed, onChang
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             >
               <span>
-                The items point to <strong>{rp(sug.value)}</strong>.
+                {sug.field === "claimed" ? (
+                  <>The receipt says <strong>{rp(sug.value)}</strong>.</>
+                ) : (
+                  <>The items point to <strong>{rp(sug.value)}</strong>.</>
+                )}
               </span>
               <button type="button" className="btn btn-small" onClick={() => set(sug.field, sug.value)}>
                 Use {rp(sug.value)}

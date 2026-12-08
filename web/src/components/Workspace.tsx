@@ -98,6 +98,7 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
   const stillFailing = explanations.length > 0;
   // The arithmetic itself fails (as opposed to a hold for low confidence or a truncated read).
   const mathFails = explanations.some((e) => e.code !== "LOW_CONFIDENCE" && e.code !== "TRUNCATED");
+  const claimOnly = mathFails && explanations.every((e) => e.code === "C6" || e.code === "LOW_CONFIDENCE" || e.code === "TRUNCATED");
 
   const approve = useCallback(async () => {
     if (!detail || !draft || readOnly || busy || stamped) return;
@@ -123,7 +124,7 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
       if (s) {
         e.preventDefault();
         setDraft({ ...draft, [s.field]: s.value });
-        notify(`Used ${rp(s.value)} for the ${s.field}.`);
+        notify(`Used ${rp(s.value)} for the ${s.field === "claimed" ? "claimed amount" : s.field}.`);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -288,7 +289,11 @@ export function Workspace({ id, onApproved, onBack, onNeighbour, registerApprove
             )}
             <div className="actions-right">
               {mathFails && !busy && (
-                <p className="caution">This still doesn't add up. Approving puts it in the ledger as it is.</p>
+                <p className="caution">
+                  {claimOnly
+                    ? "The claim still doesn't match the receipt. Approving pays the claimed amount."
+                    : "This still doesn't add up. Approving puts it in the ledger as it is."}
+                </p>
               )}
               <div className="nav-pair">
                 <button className="btn btn-quiet" onClick={() => onNeighbour(-1)} aria-label="Previous held receipt"><ArrowUp /> <kbd>[</kbd></button>
