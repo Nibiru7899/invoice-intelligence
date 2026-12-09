@@ -1,4 +1,4 @@
-.PHONY: setup setup-ocr setup-train data audit ocr eval test lint fmt \
+.PHONY: setup setup-ocr setup-train data audit ocr eval eval-final textract test lint fmt \
         train predict calibrate plot export seed ddb api web web-build run
 
 PY = uv run python
@@ -28,6 +28,16 @@ ocr:
 
 eval:
 	$(PY) -m eval.run_val
+
+# TEST split, once per model family (AGENTS 9: the human approves it). Appends to eval/results.csv
+# with the git SHA; refuses to rerun a system that already has test rows unless FORCE=1.
+eval-final: export UV_PROJECT_ENVIRONMENT := .venv-train
+eval-final:
+	$(PY) -m eval.run_final $(if $(FORCE),--force,)
+
+# Paid (~$0.01/page): Textract AnalyzeExpense on the 100 test receipts, cached in eval/textract_cache/.
+textract:
+	$(PY) -m eval.textract_baseline --profile $(AWS_PROFILE_NAME)
 
 # --- Session 2: model (GPU, train env). Long: run in the background, log under runs/<id>/log.txt
 train: export UV_PROJECT_ENVIRONMENT := .venv-train

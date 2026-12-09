@@ -10,3 +10,5 @@
 **/__pycache__
 **/*.pyc
 .env
+# Only the shipped fp32 model goes in the image (E5 / ADR 0013); int8 was rejected.
+models/onnx/*int8*
