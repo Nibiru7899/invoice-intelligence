@@ -1,0 +1,51 @@
+{
+  "run": "20261209T042939",
+  "region": "ap-south-1",
+  "function": "invoice-intel-worker",
+  "n": 20,
+  "batch": {
+    "rows": 20,
+    "all_rows_s": 31.1,
+    "status_counts": {
+      "NEEDS_REVIEW": 19,
+      "AUTO_APPROVED": 1
+    },
+    "e2e_upload_to_row_s": {
+      "min": 8.17,
+      "p50": 32.99,
+      "p90": 39.02,
+      "max": 74.71
+    }
+  },
+  "duplicate": {
+    "rows_before": 20,
+    "rows_after": 20,
+    "no_op": true
+  },
+  "corrupt": {
+    "status": "NEEDS_REVIEW",
+    "reasons": [
+      "MISSING_TOTAL",
+      "UNREADABLE"
+    ],
+    "held_for_review": true
+  },
+  "dlq": {
+    "reached_dlq": true,
+    "minutes": 18.6,
+    "dlq_depth": 1
+  },
+  "lambda": {
+    "invocations": 26,
+    "cold_starts": 1,
+    "cold_init_ms": [
+      4611
+    ],
+    "cold_duration_ms": [
+      240
+    ],
+    "warm_duration_ms_p50": 2119,
+    "warm_duration_ms_p90": 3110,
+    "max_memory_used_mb": 1819
+  }
+}

@@ -18,7 +18,7 @@ You photograph a receipt (and, for an expense claim, type the amount you are cla
 3. **Understand the layout:** a model (LayoutLMv3) labels each word: item name, quantity, price, tax, total.
 4. **Check the maths:** do the items add up to the subtotal? Does subtotal + tax + service − discount equal the total? Does the claimed amount equal the receipt total? This check is plain arithmetic, not AI, so it can't "hallucinate".
 5. **Decide:** if every check passes and the model is confident, the receipt goes straight to the ledger. Otherwise a person sees it with the problem highlighted in plain words, fixes it in one click, and that fix becomes new training data.
-6. **Compare:** the same receipts are also sent to Amazon Textract (a paid service) to compare accuracy and cost per 1,000 receipts.
+6. **Compare:** the plan also scores Amazon Textract (a paid service) on the same receipts. That step is written but not run, because the AWS Free plan does not allow Textract; the model is compared with a rules baseline instead.
 
 *Glossary:* **OCR**: turning pixels into text. **False-accept rate**: how often a wrong receipt was filed automatically (the number that matters most). **Auto-approval rate**: % of receipts needing no human. **Serverless (Lambda)**: code that runs only when a receipt arrives, costing nothing when idle.
 
@@ -67,7 +67,35 @@ Accounting validator  ── PASS → ledger (DynamoDB)                         
 3. **Error catch rate:** % of wrong extractions the gate blocks. Also report the **false-accept rate** (a wrong extraction that passed anyway), which is the metric that matters for money.
 4. Cost per 1k receipts and p50 latency: local GPU vs Lambda vs Textract
 
-## Results so far (Sessions 1 and 2)
+## Final results (Session 3: test split, scored once)
+Produced by `make eval-final` at git `f653229` (rows in `eval/results.csv`, details in [E8](eval/reports/e8_final_test.md)). Model, θ and tolerances were frozen on validation; test was not used for any choice.
+
+| System | Receipts exactly right | Auto-approved | Wrong among auto-approved (95% CI) | Errors sent to a person |
+|---|---|---|---|---|
+| B0: OCR + regex rules | 47.0% | 28.0% | 2 of 28 = 7.1% (2.0–22.7%) | 96.2% (51 of 53) |
+| **Shipped model** (LayoutLMv3 v2, ONNX fp32) | **77.8%** | **10.1%** | **1 of 10 as scored; 0 of 10 after a label check** (see below) | **95.5% (21 of 22)** |
+| Textract AnalyzeExpense | not run: the AWS Free plan does not allow Textract ([ADR 0014](docs/decisions/0014-aws-account-limits.md)) | | | |
+
+- **The model is far more accurate than rules** (77.8% vs 47.0% of receipts fully right; entity F1 0.751, val 0.769) and nearly all wrong receipts still go to a person.
+- **The one "wrong" auto-approval is a dataset label error.** `test_0037` prints `TOTAL 20.000` and the model read 20,000, which matched the item and cash − change. CORD filed that number under `total_etc`, so the label has no total. The frozen score stays 1 of 10; read by a person it is 0 of 10.
+- **The strict θ = 0.995 holds up:** about 10% of receipts are filed with no person, on val and on test. Rules file more (28%) but get more of those wrong.
+- Scored on 99 of 100 receipts: OCR found no words on `test_0039`, which the live pipeline holds for review as `MISSING_TOTAL`.
+
+### Live AWS run (E7)
+`make aws-up`, `python -m scripts.aws_demo`, `make aws-down`, all on 2026-12-09 in ap-south-1 ([E7](eval/reports/e7_aws_demo.md)). 23 resources created by Terraform and destroyed the same session; the tagged-resource listing was empty afterwards. Spend: $0.00 in Cost Explorer.
+
+| Check | Result |
+|---|---|
+| 20 val receipts uploaded at once | all 20 ledger rows in DynamoDB within 31 s (19 held for review, 1 auto-approved) |
+| Cold start | 4.6 s init (container start + model load), once per container |
+| Warm receipt (OCR + model + gate + write) | p50 2.1 s, p90 3.1 s; peak memory 1,819 of 2,048 MB |
+| Same file uploaded again under a new name | no new row (sha256 idempotency) |
+| Bytes that are not an image | stored as `NEEDS_REVIEW` with reason `UNREADABLE` |
+| Malformed queue message | moved to the dead-letter queue after 3 failed receives (18.6 min) |
+
+The account's Lambda quota is 10, so reserved concurrency could not be set; the SQS trigger's maximum concurrency of 2 is the cost cap instead (ADR 0014). ONNX int8 was rejected because it pushes confidences under θ and auto-approves nothing ([ADR 0013](docs/decisions/0013-ship-onnx-fp32.md)).
+
+## Earlier results (Sessions 1 and 2, validation split)
 Every number below was produced by a command in this repo and is on the **validation** split unless it says otherwise.
 
 ### Session 2: the model and the review app (validation split only)
@@ -122,11 +150,11 @@ Session 1 numbers came from `make audit`, `make eval`, `eval/e2_preprocessing.py
 ## Sessions (each one is a single chat; full plan in AGENTS.md §6)
 1. **Deterministic core:** data, money parser, accounting gate checked on ground truth, OCR cache, regex baseline.
 2. **Model & review app:** LayoutLMv3 fine-tune, confidence thresholds, DynamoDB Local, React + FastAPI review app (ADR 0010), done.
-3. **Cloud & verdict:** ONNX int8, S3 → SQS → Lambda, Textract comparison, final test metrics, docs (AWS torn down the same day).
+3. **Cloud & verdict:** ONNX export (fp32 shipped), S3 → SQS → Lambda deployed and torn down the same day, final test metrics, done. Textract blocked by the Free plan.
 
 **Cost:** ≤ $2 total (₹0 if you skip Textract and AWS).
 
 ## Done when
-- [ ] `make train eval` reproduces the F1 numbers; `make aws-up deploy demo aws-down` works
-- [ ] Three-way benchmark table plus a gate metrics table in the README
+- [x] `make train eval` reproduces the F1 numbers; `make aws-up`, the demo and `make aws-down` work (E7)
+- [ ] Three-way benchmark table (two-way: Textract blocked by the Free plan) plus a gate metrics table in the README
 - [ ] Demo GIF: upload → auto-approve / review → fix → ledger

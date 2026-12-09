@@ -7,7 +7,7 @@ The handoff file between chats. Read it first in every session, and update it at
 | 1 | done, committed | 2026-11-20 | All Core items done. Optional items not started. |
 | 2 | done, pending commit approval | 2026-11-21 | All Core items done and exit checks run on real model output (see below). Optional (LiLT, VLM) not started. |
 | 2b | reframe done, pending commit approval | 2026-11-21 | Expense-claim checker (ADR 0011): `Receipt.claimed`, gate check C6, upload `claimed` field, claim gap in the UI, E10 simulated-claims report. |
-| 3 | not started | | |
+| 3 | Core done except Textract (blocked by the AWS Free plan, ADR 0014) | 2026-12-09 | ONNX fp32 shipped (ADR 0013); AWS deployed, demoed and destroyed (E7); eval-final run once (E8) |
 
 ## Session 2 results (validation split; test untouched)
 **Models.** `.venv-train` = torch 2.11.0+cu128, transformers 5.23.0 (CUDA verified on the RTX 4060). v1 (GT words) and v2 (aligned OCR words) each trained 20 epochs, batch 4 x 4 accumulation, fp16, seed 42, about 21 min each, peak VRAM 4.6 GB. Best epoch by val word-level seqeval F1: v1 0.9585, v2 0.9198. Weights in `runs/*/best` (not committed); `models/model_card.json` records them.
@@ -37,11 +37,18 @@ Source: `eval/results_val.csv` (`make eval`), per-field in `eval/reports/per_fie
 - **val_0029 and the false-accept definition (ADR 0007).** Under the strict definition one receipt keeps the val false-accept above 1% at every theta below 0.995, which is why only 9% are auto-approved. Treating receipts whose ground truth has no total as an amount-level check would give theta 0.95: 68 auto-approved, 0 wrong among the other 67. Not applied, because it changes a metric after results exist. Decide before `make eval-final`.
 - C5 stays strict (decided 2026-11-20); revisit only if you want more auto-approval.
 
-## Next step (exact first action for the next chat: Session 3)
-1. Read `AGENTS.md` §6 "Session 3" and CONTEXT §4 (online diagram), §5 (items 5, 7, 9, 12), §6, §7 (E5, E7), §8, §10, §11.
-2. Check the paper figure (CONTEXT "verify" items) against the primary source, and the SROIE license, before any README quote.
-3. `make export`: ONNX + int8 of `runs/v2-ocr/best`, with the parity test (delta F1 <= 0.5 on val, else ship fp32). The API's `Pipeline` already runs the fp32 model, which is the parity baseline.
-4. Lambda image (onnxruntime + RapidOCR + opencv-python-headless only; no torch/paddle/transformers). Ask the human before any `terraform apply`, before Textract, and before `make eval-final`.
+## Session 3 results (2026-12-09)
+- **E5 ONNX:** fp32 shipped; int8 kept F1 (+0.02 pt) but auto-approved 0/100 val vs 10/100 (ADR 0013). int8 is excluded from the Lambda image.
+- **Lambda image:** `make lambda-build`, 2.39 GB, smoke test in the container: model load 1.2 s, receipt 1.5 s cold / 1.2 s warm on the laptop CPU. `make test`: 128 passed, 1 skipped.
+- **E7 AWS (approved by the human):** Terraform apply (23 resources, ap-south-1, `TF_VAR_aws_profile=default`, `TF_VAR_reserved_concurrency=-1`), `python -m scripts.aws_demo --profile default`, then `terraform destroy` (23 destroyed). Tagged-resource listing 0; direct checks: 0 functions, mappings, tables, queues, log groups, buckets, ECR repos. 20 receipts -> 20 rows in 31 s; cold init 4.6 s; warm p50 2.1 s / p90 3.1 s; peak 1,819 MB; duplicate no-op; corrupt -> NEEDS_REVIEW/UNREADABLE; poison -> DLQ in 18.6 min. `eval/reports/e7_aws_demo.{md,json}`.
+- **Textract (approved, not run):** `SubscriptionRequiredException` in ap-south-1 and us-east-1; account plan FREE/ACTIVE (ADR 0014). $0 charged. Script and cache ready.
+- **E8 eval-final (approved, run once, git f653229):** B0 exact 47.0%, auto 28.0%, FA 2/28; M3-onnx exact 77.8% (n=99), auto 10.1%, FA 1/10 as scored; that one (`test_0037`) is a CORD label error (TOTAL 20.000 stored as `total_etc`), 0/10 on inspection. `test_0039`: OCR found no words. `eval/results.csv`, `eval/reports/e8_final_test.md`.
+
+## Next step (exact first action for the next chat)
+1. Optional, needs the human: upgrade the AWS account from the Free plan, then `make textract` (≈ $1, 100 pages) and `make eval-final` to add the Textract row (B0 and M3-onnx are not re-scored).
+2. Demo GIF (upload -> review -> fix -> ledger) for the README; a11y review of the review app.
+3. Check the LayoutLMv3 paper figure and the SROIE licence before quoting either in the README.
+4. Rename the Makefile's AWS profile default (`capstone`) or create that profile; this machine only has `default`.
 
 ## Decisions taken (human)
 - **C5 payment check: keep STRICT** (decided 2026-11-20). 26 of 900 ground-truth receipts (2.9%) fail C5 while C3/C4 passed (14 split payments, 12 wrong cash/change labels); they route to review. ADR 0006.
@@ -76,9 +83,17 @@ Source: `eval/results_val.csv` (`make eval`), per-field in `eval/reports/per_fie
 2. The check is plain arithmetic (items + tax + service − discount = total), so it cannot invent numbers, and a receipt it cannot verify goes to a person.
 3. A layout model (LayoutLMv3) now reads the receipt: on the dataset's own words it scores F1 0.95, but on real OCR output 0.77, because item names and quantities are hard while the money fields stay around 0.95.
 4. At the confidence threshold chosen on validation the system files 9% of receipts by itself, none wrong, and sends every wrong one to a person; only 100 receipts were available, so that figure is uncertain (95% interval 0 to 30%).
-5. A React review app shows each held receipt with the reason in plain words, lets a person fix it and press the stamp, and saves the fix as new training data; Session 3 packages this for AWS and measures it once on the test split.
+5. A React review app shows each held receipt with the reason in plain words, lets a person fix it and press the stamp, and saves the fix as new training data; the same pipeline ran on AWS (S3 -> SQS -> Lambda -> DynamoDB) at about 2 s per receipt and was torn down the same day.
+6. On the untouched test split the shipped model got 77.8% of receipts fully right against 47.0% for rules, filed 10% by itself, and its one apparent mistake turned out to be a missing label in the dataset.
 
 ## What broke / decisions taken
+### Session 3 additions
+- New AWS accounts have a Lambda concurrency quota of 10 and AWS keeps all 10 unreserved, so `reserved_concurrent_executions = 2` failed; the failed apply left the function tainted and Terraform recreated it on the next apply.
+- Textract is not available on the AWS Free plan (SubscriptionRequiredException). Upgrading is the human's call.
+- 13 test images are over Textract's 5 MB byte limit; the script re-encodes them as JPEG q95 (12 needed it after measuring).
+- Docker Desktop stopped mid-session (push failed with a missing named pipe); restarted and re-pushed.
+- The Makefile's `aws-up` runs `terraform apply` without `-auto-approve`, so it waits for typed confirmation; the session ran the same steps by hand after showing the plan.
+- `test_0037` scored as a false accept is a label error in CORD (`total_etc` instead of `total_price`); kept as scored, explained in E8.
 - `uv`/`make` were installed but missing from the Bash tool's PATH; PowerShell with the refreshed PATH works. Use PowerShell for `make`.
 - **Hugging Face downloads stalled at 0 bytes** (both `load_dataset` and `snapshot_download`) while `curl` worked at ~1 MB/s. Fixed by fetching the parquet shards with resumable `curl` into `data/_hf/cord/data/`; `make data` unpacks local shards and only falls back to `snapshot_download` if they are absent.
 - A first draft of the gate subtracted void prices that CORD stores as negative numbers, which added them instead; found via the void_menu fixture, fixed with `abs()` and a test.
@@ -99,4 +114,4 @@ Source: `eval/results_val.csv` (`make eval`), per-field in `eval/reports/per_fie
 - Not done: Optional items (LiLT, VLM challenger); `make export` and everything cloud is Session 3.
 
 ## Money spent
-- AWS: $0.00 · Other: $0.00
+- AWS: $0.00 in Cost Explorer on 2026-12-09 (it lags up to a day; the demo used only free-tier volumes; Textract was refused, so not billed) · Other: $0.00
